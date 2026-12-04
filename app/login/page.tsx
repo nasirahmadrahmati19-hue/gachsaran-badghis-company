@@ -1,45 +1,86 @@
 "use client";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/store";
-import { Btn, Badge } from "@/lib/ui";
-import { fa } from "@/lib/utils";
+import { Badge } from "@/lib/ui";
+
+const SECTIONS = [
+  { icon: "📊", name: "حسابات", desc: "داشبورد زنده: بوجی موجود، پول نقد، طلب و قرض" },
+  { icon: "👥", name: "مشتریان", desc: "ثبت مشتری، پول، قرض و درخواست قرض" },
+  { icon: "🌾", name: "گدام", desc: "رسید و حوالهٔ بوجی با موجودی خودکار" },
+  { icon: "📒", name: "روزنامچه", desc: "ثبت خودکار هر ورود و خروج مالی" },
+  { icon: "🧾", name: "فاکتور", desc: "فاکتور فروش با اشتراک واتساپ و چاپ / PDF" },
+  { icon: "🤝", name: "سهام‌داران", desc: "سرمایهٔ هر شریک و درصد سهم او" },
+  { icon: "💸", name: "مصارف", desc: "کرایه، معاش، ترانسپورت و متفرقه" }
+];
+const CAPS = [
+  { icon: "☁️", t: "ذخیرهٔ ابری متصل به جیمیل" },
+  { icon: "📲", t: "نصب روی موبایل + کار آفلاین" },
+  { icon: "🔐", t: "لینک دعوت با دسترسی محدود" },
+  { icon: "🌙", t: "تم تاریک/روشن + اعداد فارسی" }
+];
+const ABOUT = "این برنامه تمام کارهای روزمرهٔ شرکت را یک‌جا مدیریت می‌کند: موجودی بوجی در گدام، پول نقد، طلب و قرض، ثبت مشتریان، صدور فاکتور فروش، سرمایهٔ سهام‌داران و مصارف روزانه. هر چیزی که وارد یا خارج می‌شود خودکار در روزنامچه ثبت می‌گردد و داشبورد حسابات همیشه به‌روز است. داده‌ها به‌جای کش مرورگر، در فضای ابری متصل به حساب جیمیل شما نگهداری می‌شود و مالک می‌تواند برای هر شخص لینک دعوت با تب‌های مشخص بسازد.";
 
 export default function Login() {
   const app = useApp();
   const router = useRouter();
+  const [about, setAbout] = useState(false);
   useEffect(() => { if (app.ready && app.user) router.replace("/"); }, [app.ready, app.user]);
 
   return (
     <div className="min-h-dvh grid lg:grid-cols-2">
-      {/* روایت برند */}
-      <div className="relative hidden lg:flex flex-col justify-between p-12 bg-side overflow-hidden">
+      {/* پنل معرفی — دسکتاپ */}
+      <div className="relative hidden lg:flex flex-col p-10 xl:p-12 bg-side overflow-hidden overflow-y-auto">
         <div className="absolute -left-24 -top-24 w-96 h-96 rounded-full bg-gold/20 blur-3xl animate-drift" />
         <div className="absolute -right-16 bottom-0 w-80 h-80 rounded-full bg-teal/15 blur-3xl animate-drift" style={{ animationDelay: "-8s" }} />
-        <div className="relative flex items-center gap-3 animate-fadeUp">
+
+        <header className="relative flex items-center gap-3 animate-fadeUp">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-gold to-brand grid place-items-center text-3xl shadow-glow">🌾</div>
-          <div><div className="text-xl font-black text-wheat">گدام بوجی نورزاد</div><div className="text-xs text-gold/70 font-bold">هرات • دفتر ابری حسابات</div></div>
-        </div>
-        <div className="relative space-y-6">
-          <h1 className="text-4xl font-black text-wheat leading-snug animate-fadeUp" style={{ animationDelay: "120ms" }}>
-            هر بوجی، هر افغانی —<br /><span className="text-transparent bg-clip-text bg-gradient-to-l from-gold to-wheat">حساب‌شده و امن در جیمیل شما.</span>
+          <div>
+            <div className="text-xl font-black text-wheat">شرکت گچساران بادغیس</div>
+            <div className="text-xs text-gold/70 font-bold">هرات • خاجه کله</div>
+          </div>
+        </header>
+
+        <div className="relative mt-8 flex-1 space-y-5">
+          <h1 className="text-3xl font-black text-wheat leading-snug animate-fadeUp" style={{ animationDelay: "100ms" }}>
+            دفتر دیجیتال گدام بوجی و حسابات شرکت
           </h1>
-          <div className="flex flex-wrap gap-3 animate-fadeUp" style={{ animationDelay: "240ms" }}>
-            {[["🌾", "۱٬۴۵۰ بوجی در گدام"], ["📈", "۷ بخش کاری"], ["☁️", "ذخیره ابری"], ["📲", "نصب روی موبایل"], ["🔐", "دسترسی کنترل‌شده"]].map(([i, t]) => (
-              <span key={t} className="rounded-full bg-white/5 border border-gold/25 px-4 py-2 text-sm font-bold text-wheat/90">{i} {t}</span>
+          <p className="text-sm text-wheat/70 font-bold leading-8 animate-fadeUp" style={{ animationDelay: "180ms" }}>{ABOUT}</p>
+
+          <div className="grid xl:grid-cols-2 gap-2.5 animate-fadeUp" style={{ animationDelay: "260ms" }}>
+            {SECTIONS.map(s => (
+              <div key={s.name} className="flex items-start gap-2.5 rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 hover:border-gold/40 transition-colors">
+                <span className="text-lg">{s.icon}</span>
+                <div>
+                  <div className="text-sm font-black text-wheat">{s.name}</div>
+                  <div className="text-[11px] text-wheat/55 font-bold leading-5">{s.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2 animate-fadeUp" style={{ animationDelay: "340ms" }}>
+            {CAPS.map(c => (
+              <span key={c.t} className="rounded-full bg-white/5 border border-gold/25 px-3.5 py-1.5 text-xs font-bold text-wheat/90">{c.icon} {c.t}</span>
             ))}
           </div>
         </div>
-        <p className="relative text-xs text-wheat/40 font-bold animate-fadeUp" style={{ animationDelay: "360ms" }}>آفلاین کار می‌کند • با اتصال اینترنت خودکار سینک می‌شود ✅</p>
+
+        <p className="relative mt-6 text-xs text-wheat/40 font-bold animate-fadeUp" style={{ animationDelay: "420ms" }}>آفلاین کار می‌کند • با اتصال اینترنت خودکار سینک می‌شود ✅</p>
       </div>
 
       {/* ورود */}
       <div className="grid place-items-center p-6">
         <div className="w-full max-w-sm animate-pop">
-          <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
+          <div className="lg:hidden flex items-center gap-3 mb-6 justify-center">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-gold to-brand grid place-items-center text-2xl shadow-glow">🌾</div>
-            <div className="font-black text-ink">گدام بوجی نورزاد</div>
+            <div>
+              <div className="font-black text-ink">شرکت گچساران بادغیس</div>
+              <div className="text-[11px] text-mute font-bold">هرات • خاجه کله</div>
+            </div>
           </div>
+
           <div className="rounded-2xl bg-surface border border-line shadow-card p-8">
             <h2 className="text-2xl font-black text-ink">ورود با جیمیل</h2>
             <p className="text-sm text-mute font-bold mt-2 leading-7">حساب شما همان جیمیل شماست؛ همه داده‌ها در فضای ابری متصل به آن ذخیره می‌شود، نه در کش مرورگر.</p>
@@ -57,6 +98,31 @@ export default function Login() {
             </button>
             <p className="mt-5 text-[11px] text-mute font-bold text-center leading-6">👑 مالک: nasirahmadrahmati19@gmail.com<br />سایر کاربران با لینک دعوت مالک یا تأیید او وارد می‌شوند.</p>
           </div>
+
+          {/* درباره برنامه — موبایل */}
+          <div className="lg:hidden mt-5">
+            <button onClick={() => setAbout(!about)} className="w-full flex items-center justify-between rounded-xl bg-surface border border-line px-4 py-3 text-sm font-black text-ink">
+              <span>ℹ️ درباره برنامه</span><span className="text-mute text-xs">{about ? "▲" : "▼"}</span>
+            </button>
+            {about && (
+              <div className="mt-3 rounded-2xl bg-surface border border-line p-5 space-y-3 animate-pop">
+                <p className="text-xs text-mute font-bold leading-7">{ABOUT}</p>
+                <ul className="space-y-2">
+                  {SECTIONS.map(s => (
+                    <li key={s.name} className="flex items-start gap-2 text-xs">
+                      <span>{s.icon}</span>
+                      <span className="font-black text-ink">{s.name}:</span>
+                      <span className="text-mute font-bold">{s.desc}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {CAPS.map(c => <span key={c.t} className="rounded-full bg-brand/10 border border-brand/25 px-2.5 py-1 text-[10px] font-bold text-brand">{c.icon} {c.t}</span>)}
+                </div>
+              </div>
+            )}
+          </div>
+
           <p className="mt-5 text-center text-xs text-mute font-bold">📲 پس از ورود، برنامه را روی موبایل نصب کنید — آفلاین هم کار می‌کند.</p>
         </div>
       </div>
