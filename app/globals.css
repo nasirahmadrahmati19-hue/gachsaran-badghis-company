@@ -3,12 +3,20 @@
 @tailwind utilities;
 
 :root {
-  --paper: #F7F1E3; --surface: #FFFCF4; --raise: #FFFFFF;
-  --ink: #241D10; --mute: #7A6F5A; --line: #E7DCC4;
+  --paper: 247 241 227;
+  --surface: 255 252 244;
+  --raise: 255 255 255;
+  --ink: 36 29 16;
+  --mute: 122 111 90;
+  --line: 231 220 196;
 }
 .dark {
-  --paper: #0F0D08; --surface: #171410; --raise: #1F1B14;
-  --ink: #F5EEDC; --mute: #A79B82; --line: #2C261C;
+  --paper: 15 13 8;
+  --surface: 23 20 16;
+  --raise: 31 27 20;
+  --ink: 245 238 220;
+  --mute: 167 155 130;
+  --line: 44 38 28;
 }
 
 html { scroll-behavior: smooth; }
@@ -16,9 +24,8 @@ body {
   @apply bg-paper text-ink font-sans antialiased;
   min-height: 100dvh;
 }
-::selection { background: #F2B33D55; }
+::selection { background: rgba(242, 179, 61, 0.35); }
 
-/* پس‌زمینه لایه‌ای: شفق گندم‌زار + دانه */
 .bg-scene { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
 .bg-scene::before, .bg-scene::after {
   content: ""; position: absolute; border-radius: 9999px; filter: blur(90px); opacity: .16;
@@ -29,21 +36,39 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E"); }
 .dark .grain { opacity: .08; }
 
-/* اسکرول‌بار اختصاصی */
 * { scrollbar-width: thin; scrollbar-color: #D97706 transparent; }
 *::-webkit-scrollbar { width: 9px; height: 9px; }
 *::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb { background: linear-gradient(#F2B33D, #D97706); border-radius: 9px; border: 2px solid var(--paper); }
+*::-webkit-scrollbar-thumb { background: linear-gradient(#F2B33D, #D97706); border-radius: 9px; border: 2px solid rgb(var(--paper)); }
 *::-webkit-scrollbar-thumb:hover { background: #F2B33D; }
 
 input, select, textarea, button { font-family: inherit; }
 :focus-visible { outline: 2px solid #D97706; outline-offset: 2px; border-radius: 8px; }
 
-.nav-item { @apply relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold text-wheat/70 hover:text-wheat hover:bg-white/5 transition-all duration-150; }
-.nav-item.active { @apply text-side bg-gradient-to-l from-gold to-wheat shadow-glow; }
-.nav-item.active::before { content: ""; @apply absolute -right-3 top-1/2 -translate-y-1/2 w-1.5 h-7 rounded-full bg-gold; box-shadow: 0 0 14px #F2B33D; }
+.nav-item {
+  @apply relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-bold transition-all duration-150;
+  color: rgba(232, 196, 104, 0.7);
+}
+.nav-item:hover { color: #E8C468; background: rgba(255, 255, 255, 0.05); }
+.nav-item.active {
+  @apply shadow-glow;
+  color: #14110B;
+  background: linear-gradient(to left, #F2B33D, #E8C468);
+}
+.nav-item.active::before {
+  content: "";
+  @apply absolute -right-3 top-1/2 -translate-y-1/2 w-1.5 h-7 rounded-full;
+  background: #F2B33D;
+  box-shadow: 0 0 14px #F2B33D;
+}
 
-.row-line { @apply border-b border-line/70 last:border-0 hover:bg-brand/[.04] transition-colors; }
+.row-line {
+  @apply border-b last:border-0 transition-colors;
+  border-bottom-color: rgb(var(--line));
+}
+.row-line:hover {
+  background-color: rgba(217, 119, 6, 0.04);
+}
 
 @media print {
   body * { visibility: hidden !important; }
