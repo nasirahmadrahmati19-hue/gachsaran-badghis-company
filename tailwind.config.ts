@@ -6,11 +6,24 @@ const config: Config = {
     extend: {
       fontFamily: { sans: ["Vazirmatn", "system-ui", "sans-serif"] },
       colors: {
-        paper: "var(--paper)", surface: "var(--surface)", raise: "var(--raise)",
-        ink: "var(--ink)", mute: "var(--mute)", line: "var(--line)",
-        brand: "#D97706", gold: "#F2B33D", wheat: "#E8C468", teal: "#12A5A5",
-        blue: "#3E63DD", mag: "#D6409F", green: "#2F9E44", red: "#E5484D",
-        vio: "#7C5CFC", amber: "#F59E0B", side: "#14110B", side2: "#1E1913"
+        paper: "rgb(var(--paper) / <alpha-value>)",
+        surface: "rgb(var(--surface) / <alpha-value>)",
+        raise: "rgb(var(--raise) / <alpha-value>)",
+        ink: "rgb(var(--ink) / <alpha-value>)",
+        mute: "rgb(var(--mute) / <alpha-value>)",
+        line: "rgb(var(--line) / <alpha-value>)",
+        brand: "#D97706",
+        gold: "#F2B33D",
+        wheat: "#E8C468",
+        teal: "#12A5A5",
+        blue: "#3E63DD",
+        mag: "#D6409F",
+        green: "#2F9E44",
+        red: "#E5484D",
+        vio: "#7C5CFC",
+        amber: "#F59E0B",
+        side: "#14110B",
+        side2: "#1E1913"
       },
       boxShadow: {
         glow: "0 0 0 1px rgba(242,179,61,.25), 0 8px 30px -8px rgba(242,179,61,.35)",
