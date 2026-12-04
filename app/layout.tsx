@@ -1,29 +1,30 @@
-import type { Metadata } from "next";
-import { Vazirmatn } from "next/font/google";
-import { ThemeProvider } from "next-themes";
 import "./globals.css";
-
-const vazirmatn = Vazirmatn({ 
-  subsets: ["arabic"],
-  variable: "--font-vazirmatn",
-});
+import type { Metadata, Viewport } from "next";
+import { AppProvider } from "@/lib/store";
+import Frame from "./frame";
 
 export const metadata: Metadata = {
-  title: "شرکت گچسارات بادغیس",
-  description: "سیستم مدیریت صرافی و معاملات",
+  title: { default: "گدام بوجی نورزاد | حسابات", template: "%s | گدام بوجی" },
+  description: "مدیریت گدام بوجی، حسابات، مشتریان و فاکتور — آفلاین، ابری، با ورود جیمیل",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "گدام بوجی" },
+  icons: { icon: "/icon.svg", apple: "/icon.svg" }
+};
+export const viewport: Viewport = {
+  themeColor: "#14110B", width: "device-width", initialScale: 1, viewportFit: "cover"
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fa" dir="rtl" suppressHydrationWarning>
-      <body className={`${vazirmatn.variable} font-vazir bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-300`}>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          {children}
-        </ThemeProvider>
+    <html lang="fa" dir="rtl">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;800;900&display=swap" rel="stylesheet" />
+      </head>
+      <body>
+        <div className="bg-scene" /><div className="grain" />
+        <AppProvider><Frame>{children}</Frame></AppProvider>
       </body>
     </html>
   );
