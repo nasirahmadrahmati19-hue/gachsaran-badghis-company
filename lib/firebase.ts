@@ -8,16 +8,22 @@ import {
   persistentMultipleTabManager, memoryLocalCache
 } from "firebase/firestore";
 
-// ── مالک برنامه ──
-export const OWNER = "nasirahmadrahmati19@gmail.com";
-export const WS = OWNER; // شناسه فضای کاری مشترک
+// ── مدیر کل برنامه ──
+export const SUPER = "nasirahmadrahmati19@gmail.com";
+export const OWNER = SUPER;
+export const WS = SUPER; // فقط برای سازگاری با نسخه قبلی؛ فضای کاری هر کاربر از پروفایل خوانده می‌شود
 
-// ⚠️ کانفیگ Firebase خود را اینجا جایگزین کنید (راهنما در README.md)
+// اختیاری: برای ارسال ایمیل درخواست به جیمیل مدیر (web3forms.com)
+export const WEB3FORMS_KEY = "PASTE_WEB3FORMS_KEY";
+export const emailOn = !WEB3FORMS_KEY.startsWith("PASTE");
+
+// ⚠️ این سه مقدار را از Firebase Console → Project settings → Your apps کپی کنید
+// authDomain / projectId / storageBucket پروژه شما از قبل درست است
 const firebaseConfig = {
   apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT.firebaseapp.com",
-  projectId: "PASTE_PROJECT",
-  storageBucket: "PASTE_PROJECT.appspot.com",
+  authDomain: "gachsaran-badghis-app.firebaseapp.com",
+  projectId: "gachsaran-badghis-app",
+  storageBucket: "gachsaran-badghis-app.firebasestorage.app",
   messagingSenderId: "PASTE_SENDER_ID",
   appId: "PASTE_APP_ID"
 };
