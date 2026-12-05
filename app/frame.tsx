@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/lib/store";
-import { TABS, fa, sum, jStr, jFa } from "@/lib/utils";
+import { TABS, fa, sum, jStr } from "@/lib/utils";
 import { Btn, IconBtn, Modal, cx, Badge } from "@/lib/ui";
 
 export default function Frame({ children }: any) {
@@ -12,7 +12,6 @@ export default function Frame({ children }: any) {
   const [menu, setMenu] = useState(false);
   const [iosHelp, setIosHelp] = useState(false);
 
-  if (!app.configured && path !== "/login") return <Shell>{children}</Shell>;
   if (!app.ready) return (
     <div className="min-h-dvh grid place-items-center">
       <div className="text-center animate-pop">
@@ -23,12 +22,21 @@ export default function Frame({ children }: any) {
     </div>
   );
   if (!app.user || path === "/login" || path === "/") return <>{children}</>;
-  if (app.profile?.role === "pending") return <Gate icon="⏳" title="در انتظار تأیید مالک" sub={`جیمیل ${app.user.email} ثبت شد. مالک برنامه باید از بخش «مدیریت دسترسی» تب‌های شما را فعال کند.`} app={app} />;
-  if (app.profile && app.profile.active === false) return <Gate icon="🚫" title="دسترسی شما مسدود شده" sub="با مالک برنامه تماس بگیرید." app={app} />;
+  if (!app.configured) return <>{children}</>;
+
+  if (app.profile?.role === "pending") return (
+    <Gate icon="⏳" title="درخواست شما ارسال شد"
+      sub={app.emailOn
+        ? `درخواست استفادهٔ ${app.user.email} به ایمیل مدیر برنامه فرستاده شد. پس از تأیید، شما مالک فضای خصوصی خودتان می‌شوید و می‌توانید برای دیگران لینک با محدودیت تب بسازید. این صفحه خودکار به‌روز می‌شود.`
+        : `درخواست ${app.user.email} در بخش «مدیریت دسترسی» مدیر ثبت شد. پس از تأیید، مالک فضای خصوصی خودتان می‌شوید. این صفحه خودکار به‌روز می‌شود.`}
+      app={app} />
+  );
+  if (app.profile?.role === "rejected") return <Gate icon="⛔" title="درخواست شما تأیید نشد" sub="برای دسترسی با مدیر برنامه تماس بگیرید." app={app} />;
+  if (app.profile && app.profile.active === false) return <Gate icon="🚫" title="دسترسی شما مسدود شده" sub="با مدیر برنامه تماس بگیرید." app={app} />;
 
   const tab = TABS.find(t => path.startsWith(t.path));
   const isAccess = path.startsWith("/access");
-  if (isAccess && !app.isOwner) return <Shell><Locked /></Shell>;
+  if (isAccess && !app.isOwner && !app.isSuper) return <Shell><Locked /></Shell>;
   if (tab && !app.tabs.includes(tab.key)) return <Shell><Locked /></Shell>;
 
   const counts: any = {
@@ -48,7 +56,7 @@ export default function Frame({ children }: any) {
           )}
         </Link>
       ))}
-      {app.isOwner && (
+      {(app.isOwner || app.isSuper) && (
         <Link href="/access" onClick={() => setMenu(false)} className={cx("nav-item mt-2 border border-dashed border-gold/30", isAccess && "active")}>
           <span className="text-lg">🔐</span><span className="flex-1">مدیریت دسترسی</span>
         </Link>
@@ -62,6 +70,11 @@ export default function Frame({ children }: any) {
         <span className={cx("w-2 h-2 rounded-full", app.online ? "bg-green" : "bg-amber animate-pulseDot")} />
         {app.online ? "آنلاین — ذخیره در جیمیل شما ☁️" : "آفلاین — سینک خودکار پس از اتصال"}
       </div>
+      {!app.isOwner && app.profile?.workspace && (
+        <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-[10px] font-bold text-wheat/60 break-all" dir="ltr">
+          فضای کاری: {app.profile.workspace}
+        </div>
+      )}
       <div className="flex gap-2">
         <button onClick={() => { if (app.canInstall) app.install(); else setIosHelp(true); }} className="flex-1 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-xs font-black text-wheat hover:border-gold/50 transition-colors">📲 نصب برنامه</button>
         <IconBtn title="تغییر تم" onClick={() => app.setTheme(app.theme === "dark" ? "light" : "dark")} className="!text-wheat hover:!bg-white/10">{app.theme === "dark" ? "☀️" : "🌙"}</IconBtn>
@@ -75,41 +88,37 @@ export default function Frame({ children }: any) {
         <IconBtn title="خروج" onClick={app.logout} className="!text-wheat/60 hover:!text-red hover:!bg-red/10">🚪</IconBtn>
       </div>
       <div className="flex justify-center gap-1.5">
-        {app.isOwner ? <Badge tone="gold">👑 مالک</Badge> : app.canEdit ? <Badge tone="green">✏️ همکار</Badge> : <Badge tone="blue">👁 فقط مشاهده</Badge>}
+        {app.isSuper ? <Badge tone="gold">👑 مدیر کل</Badge> : app.isOwner ? <Badge tone="gold">👑 مالک</Badge> : app.canEdit ? <Badge tone="green">✏️ همکار</Badge> : <Badge tone="blue">👁 فقط مشاهده</Badge>}
       </div>
     </div>
   );
 
   return (
     <Shell>
-      {/* سایدبار راست — دسکتاپ */}
-      <aside className="hidden lg:flex fixed inset-y-0 right-0 w-[264px] flex-col bg-side border-l border-white/8 p-5 z-40 no-print">
+      <aside className="hidden lg:flex fixed inset-y-0 right-0 w-[264px] flex-col bg-side border-l border-white/10 p-5 z-40 no-print">
         <Brand biz={app.biz} />
-        <div className="mt-6 flex-1 overflow-y-auto nice-scroll pl-1">{Nav}</div>
+        <div className="mt-6 flex-1 overflow-y-auto pl-1">{Nav}</div>
         {Footer}
       </aside>
 
-      {/* هدر موبایل */}
-      <header className="lg:hidden fixed top-0 inset-x-0 h-14 bg-side/95 backdrop-blur border-b border-white/8 z-40 flex items-center gap-3 px-4 no-print">
+      <header className="lg:hidden fixed top-0 inset-x-0 h-14 bg-side/95 backdrop-blur border-b border-white/10 z-40 flex items-center gap-3 px-4 no-print">
         <IconBtn title="منو" onClick={() => setMenu(true)} className="!text-wheat">☰</IconBtn>
         <div className="flex-1 font-black text-wheat text-sm truncate">{tab?.icon} {tab?.label || (isAccess ? "🔐 مدیریت دسترسی" : app.biz)}</div>
         <span className={cx("w-2.5 h-2.5 rounded-full", app.online ? "bg-green" : "bg-amber animate-pulseDot")} />
         <IconBtn title="تم" onClick={() => app.setTheme(app.theme === "dark" ? "light" : "dark")} className="!text-wheat">{app.theme === "dark" ? "☀️" : "🌙"}</IconBtn>
       </header>
 
-      {/* کشوی موبایل */}
       {menu && (
         <div className="lg:hidden fixed inset-0 z-50 no-print">
           <div className="absolute inset-0 bg-side/70 backdrop-blur-sm animate-pop" onClick={() => setMenu(false)} />
-          <div className="absolute inset-y-0 right-0 w-[290px] bg-side border-l border-white/10 p-5 flex flex-col animate-pop overflow-y-auto nice-scroll">
+          <div className="absolute inset-y-0 right-0 w-[290px] bg-side border-l border-white/10 p-5 flex flex-col animate-pop overflow-y-auto">
             <div className="flex items-center justify-between"><Brand biz={app.biz} /><IconBtn onClick={() => setMenu(false)} className="!text-wheat">✕</IconBtn></div>
             <div className="mt-6 flex-1">{Nav}</div>{Footer}
           </div>
         </div>
       )}
 
-      {/* نوار پایین موبایل */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-side/95 backdrop-blur border-t border-white/8 z-40 grid grid-cols-5 no-print" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 bg-side/95 backdrop-blur border-t border-white/10 z-40 grid grid-cols-5 no-print" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         {TABS.filter(t => app.tabs.includes(t.key)).slice(0, 4).map(t => (
           <Link key={t.key} href={t.path} className={cx("flex flex-col items-center gap-0.5 py-2 text-[10px] font-black transition-colors", path.startsWith(t.path) ? "text-gold" : "text-wheat/50")}>
             <span className="text-lg">{t.icon}</span>{t.label}
@@ -136,7 +145,7 @@ const Shell = ({ children }: any) => <div className="min-h-dvh">{children}</div>
 const Brand = ({ biz }: any) => (
   <Link href="/accounts" className="flex items-center gap-3">
     <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-gold to-brand grid place-items-center text-2xl shadow-glow">🌾</div>
-    <div><div className="font-black text-wheat text-sm leading-tight">{biz}</div><div className="text-[10px] text-gold/70 font-bold">هرات • دفتر ابری بوجی</div></div>
+    <div><div className="font-black text-wheat text-sm leading-tight">{biz}</div><div className="text-[10px] text-gold/70 font-bold">هرات • خاجه کله</div></div>
   </Link>
 );
 const Locked = () => (
@@ -144,7 +153,7 @@ const Locked = () => (
     <div className="text-center animate-pop">
       <div className="text-6xl mb-4">🔒</div>
       <h2 className="text-xl font-black text-ink">دسترسی به این بخش را ندارید</h2>
-      <p className="text-sm text-mute font-bold mt-2">مالک برنامه می‌تواند تب‌های بیشتری برای شما فعال کند.</p>
+      <p className="text-sm text-mute font-bold mt-2">مالک این فضای کاری می‌تواند تب‌های بیشتری برای شما فعال کند.</p>
       <Link href="/"><Btn className="mt-5">بازگشت به بخش‌های من</Btn></Link>
     </div>
   </div>
