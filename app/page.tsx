@@ -10,13 +10,10 @@ export default function Home() {
   useEffect(() => {
     if (!app.ready) return;
     if (!app.user) { router.replace("/login"); return; }
-    if (app.profile?.role === "pending" || app.profile?.active === false) return; // frame پیام را نشان می‌دهد
+    const r = app.profile?.role;
+    if (!r || r === "pending" || r === "rejected" || app.profile?.active === false) return;
     const first = TABS.find(t => app.tabs.includes(t.key));
-    router.replace(first ? first.path : "/login");
-  }, [app.ready, app.user, app.tabs.join(","), app.profile?.role]);
-  return (
-    <div className="min-h-dvh grid place-items-center">
-      <div className="text-5xl animate-pulseDot">🌾</div>
-    </div>
-  );
+    if (first) router.replace(first.path);
+  }, [app.ready, app.user, app.profile?.role, app.profile?.active, app.tabs.join(",")]);
+  return <div className="min-h-dvh grid place-items-center"><div className="text-5xl animate-pulseDot">🌾</div></div>;
 }
