@@ -1,11 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function authed() { return request.auth != null; }
+    function authed() { return request.auth != null && request.auth.token.email_verified == true; }
     function em() { return request.auth.token.email; }
     function isSuper() { return authed() && em() == 'nasirahmadrahmati19@gmail.com'; }
+    function hasProfile() { return exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
     function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function live() { return authed() && me().active == true; }
+    function live() { return authed() && hasProfile() && me().active == true; }
     function isOwner() { return live() && me().role == 'owner' && me().workspace == em(); }
     function owns(ws) { return isOwner() && ws == em(); }
     function inWs(ws) { return live() && me().workspace == ws; }
