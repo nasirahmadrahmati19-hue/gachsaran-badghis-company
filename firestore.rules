@@ -1,60 +1,56 @@
-import { initializeApp, getApps } from "firebase/app";
-import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
-  getRedirectResult, signOut
-} from "firebase/auth";
-import {
-  getFirestore, initializeFirestore, persistentLocalCache,
-  persistentMultipleTabManager, memoryLocalCache
-} from "firebase/firestore";
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function authed() { return request.auth != null && request.auth.token.email_verified == true; }
+    function em() { return request.auth.token.email; }
+    function isSuper() { return authed() && em() == 'nasirahmadrahmati19@gmail.com'; }
+    function hasProfile() { return exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function live() { return authed() && hasProfile() && me().active == true; }
+    function isOwner() { return live() && me().role == 'owner' && me().workspace == em(); }
+    function owns(ws) { return isOwner() && ws == em(); }
+    function inWs(ws) { return live() && me().workspace == ws; }
+    function grant(c) { return get(/databases/$(database)/documents/grants/$(c)).data; }
+    function tabOf(c) { return c == 'loans' ? 'accounts' : c; }
 
-// ── مدیر کل برنامه ──
-export const SUPER = "nasirahmadrahmati19@gmail.com";
-export const OWNER = SUPER;
-export const WS = SUPER; // فقط برای سازگاری؛ فضای کاری هر کاربر از پروفایل خوانده می‌شود
+    match /users/{uid} {
+      allow get: if authed() && (request.auth.uid == uid || isSuper() || resource.data.workspace == em());
+      allow list: if authed() && (isSuper() || resource.data.workspace == em());
+      allow create: if isSuper() || (authed() && request.auth.uid == uid && (
+        (request.resource.data.role == 'pending' && request.resource.data.tabs.size() == 0
+          && request.resource.data.canEdit == false && request.resource.data.workspace == em())
+        || (request.resource.data.role == 'member'
+          && grant(request.resource.data.grantCode).active == true
+          && (grant(request.resource.data.grantCode).expiresAt == 0 || grant(request.resource.data.grantCode).expiresAt > request.time.toMillis())
+          && request.resource.data.workspace == grant(request.resource.data.grantCode).workspace
+          && request.resource.data.tabs == grant(request.resource.data.grantCode).tabs
+          && request.resource.data.canEdit == grant(request.resource.data.grantCode).canEdit)
+      ));
+      allow update: if isSuper()
+        || (authed() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','photo','lastSeen']))
+        || (isOwner() && resource.data.workspace == em() && resource.data.role == 'member'
+            && request.resource.data.role == 'member'
+            && request.resource.data.workspace == resource.data.workspace);
+      allow delete: if isSuper() || (isOwner() && resource.data.workspace == em() && resource.data.role == 'member');
+    }
 
-// اختیاری: برای ارسال ایمیل درخواست به جیمیل شما، کلید web3forms.com را داخل گیومه بگذارید
-export const WEB3FORMS_KEY = "";
-export const emailOn = WEB3FORMS_KEY.length > 0;
+    match /grants/{code} {
+      allow get: if authed();
+      allow list: if authed() && (isSuper() || resource.data.workspace == em());
+      allow create: if isSuper() || (isOwner() && request.resource.data.workspace == em());
+      allow update: if isSuper() || (isOwner() && resource.data.workspace == em())
+        || (authed() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uses','usedBy']));
+      allow delete: if isSuper() || (isOwner() && resource.data.workspace == em());
+    }
 
-// ── کانفیگ واقعی پروژه شما ──
-const firebaseConfig = {
-  apiKey: "AIzaSyAg7WgAMepgUUSKkbnhqSMNNrYWaTWL0_E",
-  authDomain: "gachsaran-badghis-app.firebaseapp.com",
-  projectId: "gachsaran-badghis-app",
-  storageBucket: "gachsaran-badghis-app.firebasestorage.app",
-  messagingSenderId: "1075257849264",
-  appId: "1:1075257849264:web:54adbc1c731a00a1305275"
-};
-
-export const configured = true;
-
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-
-function makeDb() {
-  if (typeof window === "undefined") return getFirestore(app);
-  try {
-    return initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-    });
-  } catch {
-    try { return initializeFirestore(app, { localCache: memoryLocalCache() }); }
-    catch { return getFirestore(app); }
+    match /workspaces/{ws}/meta/settings {
+      allow read: if inWs(ws) || isSuper();
+      allow write: if owns(ws);
+    }
+    match /workspaces/{ws}/{coll}/{docId} {
+      allow read: if coll != 'meta' && (owns(ws) || (inWs(ws) && me().tabs.hasAny([tabOf(coll)])));
+      allow write: if coll != 'meta' && (owns(ws) || (inWs(ws) && me().canEdit == true));
+    }
   }
 }
-export const db = makeDb();
-
-export async function googleSignIn() {
-  const p = new GoogleAuthProvider();
-  p.setCustomParameters({ prompt: "select_account" });
-  try {
-    await signInWithPopup(auth, p);
-  } catch (e: any) {
-    const c = e?.code || "";
-    if (c === "auth/popup-blocked" || c === "auth/operation-not-supported-in-this-environment" || c === "auth/cancelled-popup-request") {
-      await signInWithRedirect(auth, p);
-    } else throw e;
-  }
-}
-export { getRedirectResult, signOut };
