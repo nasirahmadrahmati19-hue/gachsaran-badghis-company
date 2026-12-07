@@ -11,24 +11,23 @@ import {
 // ── مدیر کل برنامه ──
 export const SUPER = "nasirahmadrahmati19@gmail.com";
 export const OWNER = SUPER;
-export const WS = SUPER; // فقط برای سازگاری با نسخه قبلی؛ فضای کاری هر کاربر از پروفایل خوانده می‌شود
+export const WS = SUPER; // فقط برای سازگاری؛ فضای کاری هر کاربر از پروفایل خوانده می‌شود
 
-// اختیاری: برای ارسال ایمیل درخواست به جیمیل مدیر (web3forms.com)
-export const WEB3FORMS_KEY = "PASTE_WEB3FORMS_KEY";
-export const emailOn = !WEB3FORMS_KEY.startsWith("PASTE");
+// اختیاری: برای ارسال ایمیل درخواست به جیمیل شما، کلید web3forms.com را داخل گیومه بگذارید
+export const WEB3FORMS_KEY = "";
+export const emailOn = WEB3FORMS_KEY.length > 0;
 
-// ⚠️ این سه مقدار را از Firebase Console → Project settings → Your apps کپی کنید
-// authDomain / projectId / storageBucket پروژه شما از قبل درست است
+// ── کانفیگ واقعی پروژه شما ──
 const firebaseConfig = {
-  apiKey: "PASTE_API_KEY",
+  apiKey: "AIzaSyAg7WgAMepgUUSKkbnhqSMNNrYWaTWL0_E",
   authDomain: "gachsaran-badghis-app.firebaseapp.com",
   projectId: "gachsaran-badghis-app",
   storageBucket: "gachsaran-badghis-app.firebasestorage.app",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID"
+  messagingSenderId: "1075257849264",
+  appId: "1:1075257849264:web:54adbc1c731a00a1305275"
 };
 
-export const configured = !firebaseConfig.apiKey.startsWith("PASTE");
+export const configured = true;
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
