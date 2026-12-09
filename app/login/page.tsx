@@ -1,131 +1,175 @@
 "use client";
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { collection, doc, onSnapshot, query, where, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useApp } from "@/lib/store";
-import { Badge } from "@/lib/ui";
+import { TABS, fa, inviteCode } from "@/lib/utils";
+import { PageHead, Card, Btn, Input, Sel, Toggle, Chip, Empty, Expander, Badge, Stat, Modal, cx } from "@/lib/ui";
 
-const SECTIONS = [
-  { icon: "📊", name: "حسابات", desc: "داشبورد زنده: بوجی موجود، پول نقد، طلب و قرض" },
-  { icon: "👥", name: "مشتریان", desc: "ثبت مشتری، پول، قرض و درخواست قرض" },
-  { icon: "🌾", name: "گدام", desc: "رسید و حوالهٔ بوجی با موجودی خودکار" },
-  { icon: "📒", name: "روزنامچه", desc: "ثبت خودکار هر ورود و خروج مالی" },
-  { icon: "🧾", name: "فاکتور", desc: "فاکتور فروش با اشتراک واتساپ و چاپ / PDF" },
-  { icon: "🤝", name: "سهام‌داران", desc: "سرمایهٔ هر شریک و درصد سهم او" },
-  { icon: "💸", name: "مصارف", desc: "کرایه، معاش، ترانسپورت و متفرقه" }
-];
-const CAPS = [
-  { icon: "☁️", t: "ذخیرهٔ ابری متصل به جیمیل" },
-  { icon: "📲", t: "نصب روی موبایل + کار آفلاین" },
-  { icon: "🔐", t: "لینک دعوت با دسترسی محدود" },
-  { icon: "🌙", t: "تم تاریک/روشن + اعداد فارسی" }
-];
-const ABOUT = "این برنامه تمام کارهای روزمرهٔ شرکت را یک‌جا مدیریت می‌کند: موجودی بوجی در گدام، پول نقد، طلب و قرض، ثبت مشتریان، صدور فاکتور فروش، سرمایهٔ سهام‌داران و مصارف روزانه. هر چیزی که وارد یا خارج می‌شود خودکار در روزنامچه ثبت می‌گردد. هر جیمیلی که مدیر کل تأیید کند، مالک فضای خصوصی خودش می‌شود با داده‌های جدا و هر ۷ تب؛ و می‌تواند برای تیم خودش لینک دعوت با تب‌های محدود بسازد. داده‌ها به‌جای کش مرورگر در فضای ابری متصل به جیمیل شما نگهداری می‌شود.";
-
-export default function Login() {
+const ALL = TABS.map(t => t.key);
+export default function Access() {
   const app = useApp();
-  const router = useRouter();
-  const [about, setAbout] = useState(false);
-  useEffect(() => { if (app.ready && app.user) router.replace("/"); }, [app.ready, app.user]);
+  const [grants, setGrants] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [openG, setOpenG] = useState<string | null>(null);
+  const [openU, setOpenU] = useState<string | null>(null);
+  const [biz, setBiz] = useState("");
+  const [confirmWipe, setConfirmWipe] = useState(false);
+  const [f, setF] = useState<any>({ label: "", tabs: ["accounts", "warehouse"], canEdit: true, days: "7", maxUses: 0 });
+
+  useEffect(() => {
+    if (!app.isOwner && !app.isSuper) return;
+    const un: any[] = [];
+    if (app.isSuper) un.push(onSnapshot(collection(db, "users"), s => setAllUsers(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}));
+    if (app.isOwner && app.ws) {
+      un.push(onSnapshot(query(collection(db, "users"), where("workspace", "==", app.ws)), s => setMembers(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}));
+      un.push(onSnapshot(query(collection(db, "grants"), where("workspace", "==", app.ws)), s => setGrants(s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a: any, b: any) => b.createdAt - a.createdAt)), () => {}));
+    }
+    return () => un.forEach(u => u());
+  }, [app.isOwner, app.isSuper, app.ws]);
+  useEffect(() => setBiz(app.settings?.businessName || ""), [app.settings?.businessName]);
+  if (!app.isOwner && !app.isSuper) return <Empty icon="🔒" title="فقط مالک به این بخش دسترسی دارد" />;
+
+  const appLink = typeof window !== "undefined" ? location.origin : "";
+  const link = (code: string) => `${location.origin}/login?invite=${code}`;
+  const copy = async (t: string) => { await navigator.clipboard.writeText(t); app.toast("📋 کپی شد"); };
+  const expired = (g: any) => g.expiresAt !== 0 && g.expiresAt < Date.now();
+  const createGrant = async () => {
+    if (!f.tabs.length) return app.toast("حداقل یک تب انتخاب کنید", "err");
+    const code = inviteCode();
+    await setDoc(doc(db, "grants", code), { code, label: f.label || "بدون نام", workspace: app.ws, tabs: f.tabs, canEdit: f.canEdit, expiresAt: f.days === "0" ? 0 : Date.now() + Number(f.days) * 86400000, maxUses: Number(f.maxUses) || 0, uses: 0, active: true, createdAt: Date.now() });
+    setOpenG(code); await copy(link(code));
+  };
+  const approve = async (u: any) => { await updateDoc(doc(db, "users", u.id), { role: "owner", workspace: u.email, tabs: ALL, canEdit: true, active: true, approvedAt: Date.now() }); app.toast(`✅ ${u.name} تأیید شد — مالک فضای خودش شد`); };
+  const reject = async (u: any) => { await updateDoc(doc(db, "users", u.id), { role: "rejected", tabs: [], canEdit: false }); app.toast("⛔ درخواست رد شد", "info"); };
+  const patch = async (u: any, d: any, msg: string) => { await updateDoc(doc(db, "users", u.id), d); app.toast(msg, "info"); };
+  const toggleTab = async (u: any, key: string) => { const tabs = u.tabs?.includes(key) ? u.tabs.filter((t: string) => t !== key) : [...(u.tabs || []), key]; await updateDoc(doc(db, "users", u.id), { tabs }); app.toast("🔐 دسترسی زنده به‌روز شد", "info"); };
+  const pending = allUsers.filter(u => u.role === "pending");
+  const myMembers = members.filter(u => u.role === "member");
+  const activeGrants = grants.filter(g => g.active && !expired(g));
 
   return (
-    <div className="min-h-dvh grid lg:grid-cols-2">
-      {/* پنل معرفی — دسکتاپ */}
-      <div className="relative hidden lg:flex flex-col p-10 xl:p-12 bg-side overflow-hidden overflow-y-auto">
-        <div className="absolute -left-24 -top-24 w-96 h-96 rounded-full bg-gold/20 blur-3xl animate-drift" />
-        <div className="absolute -right-16 bottom-0 w-80 h-80 rounded-full bg-teal/20 blur-3xl animate-drift" style={{ animationDelay: "-8s" }} />
-
-        <header className="relative flex items-center gap-3 animate-fadeUp">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-gold to-brand grid place-items-center text-3xl shadow-glow">🌾</div>
-          <div>
-            <div className="text-xl font-black text-wheat">شرکت گچساران بادغیس</div>
-            <div className="text-xs text-gold/70 font-bold">هرات • خاجه کله</div>
-          </div>
-        </header>
-
-        <div className="relative mt-8 flex-1 space-y-5">
-          <h1 className="text-3xl font-black text-wheat leading-snug animate-fadeUp" style={{ animationDelay: "100ms" }}>
-            دفتر دیجیتال گدام بوجی و حسابات شرکت
-          </h1>
-          <p className="text-sm text-wheat/70 font-bold leading-8 animate-fadeUp" style={{ animationDelay: "180ms" }}>{ABOUT}</p>
-
-          <div className="grid xl:grid-cols-2 gap-2.5 animate-fadeUp" style={{ animationDelay: "260ms" }}>
-            {SECTIONS.map(s => (
-              <div key={s.name} className="flex items-start gap-2.5 rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 hover:border-gold/40 transition-colors">
-                <span className="text-lg">{s.icon}</span>
-                <div>
-                  <div className="text-sm font-black text-wheat">{s.name}</div>
-                  <div className="text-[11px] text-wheat/60 font-bold leading-5">{s.desc}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap gap-2 animate-fadeUp" style={{ animationDelay: "340ms" }}>
-            {CAPS.map(c => (
-              <span key={c.t} className="rounded-full bg-white/5 border border-gold/25 px-3.5 py-1.5 text-xs font-bold text-wheat/90">{c.icon} {c.t}</span>
-            ))}
-          </div>
-        </div>
-
-        <p className="relative mt-6 text-xs text-wheat/40 font-bold animate-fadeUp" style={{ animationDelay: "420ms" }}>آفلاین کار می‌کند • با اتصال اینترنت خودکار سینک می‌شود ✅</p>
+    <div>
+      <PageHead icon="🔐" title="مدیریت دسترسی" sub={app.isSuper ? "شما مدیر کل هستید: ورود کاربران را تأیید کنید و برای تیم خودتان لینک محدود بسازید" : "برای تیم خودتان لینک بسازید و تعیین کنید هر شخص کدام تب‌ها را ببیند"} />
+      <div className="grid grid-cols-3 gap-4 mb-6">
+        {app.isSuper && <Stat icon="⏳" label="درخواست‌های ورود" value={fa(pending.length)} hue="#F59E0B" />}
+        <Stat icon="👥" label="تیم من" value={fa(myMembers.filter(u => u.active !== false).length)} hue="#2F9E44" delay={70} />
+        <Stat icon="🔗" label="لینک‌های فعال" value={fa(activeGrants.length)} hue="#3E63DD" delay={140} />
       </div>
 
-      {/* ورود */}
-      <div className="grid place-items-center p-6">
-        <div className="w-full max-w-sm animate-pop">
-          <div className="lg:hidden flex items-center gap-3 mb-6 justify-center">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-gold to-brand grid place-items-center text-2xl shadow-glow">🌾</div>
-            <div>
-              <div className="font-black text-ink">شرکت گچساران بادغیس</div>
-              <div className="text-[11px] text-mute font-bold">هرات • خاجه کله</div>
+      <Card title="🔗 لینک خود برنامه را بفرستید" className="mb-4" delay={120}>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex-1 min-w-[220px]"><Input label="لینک برنامه" value={appLink} onChange={() => {}} /></div>
+          <Btn onClick={() => copy(appLink)}>📋 کپی لینک</Btn>
+        </div>
+        <p className="mt-2 text-[11px] text-mute font-bold leading-6">هر کس این لینک را باز کند و با جیمیل وارد شود، درخواستش برای شما می‌آید و پس از تأیید، مالک فضای خودش می‌شود. برای دسترسی محدود به داده‌های خودتان، از «ساخت لینک دعوت» پایین استفاده کنید.</p>
+      </Card>
+
+      {app.isSuper && (
+        <Card title="📨 درخواست‌های ورود به برنامه" className="mb-4" delay={160} action={<Badge tone={app.emailOn ? "green" : "gold"}>{app.emailOn ? "📧 ایمیل فعال" : "📧 ایمیل غیرفعال"}</Badge>}>
+          {!app.emailOn && <p className="mb-4 rounded-xl border border-amber/40 bg-amber/10 p-3 text-[11px] font-bold text-ink leading-6">برای ارسال ایمیل درخواست: در <b dir="ltr">web3forms.com</b> جیمیل خود را وارد کنید، Access Key بگیرید و در <b dir="ltr">lib/firebase.ts</b> داخل گیومهٔ <b dir="ltr">WEB3FORMS_KEY</b> بگذارید.</p>}
+          {pending.length === 0 ? <Empty icon="📭" title="درخواستی در انتظار نیست" /> : (
+            <ul>{pending.map(u => (
+              <li key={u.id} className="row-line flex flex-wrap items-center gap-3 py-3 text-sm">
+                <div className="w-9 h-9 rounded-full bg-amber/15 grid place-items-center">⏳</div>
+                <div className="flex-1 min-w-0"><div className="font-black text-ink truncate">{u.name}</div><div className="text-[10px] text-mute font-bold truncate" dir="ltr">{u.email}</div></div>
+                <Btn onClick={() => approve(u)}>✅ تأیید (مالک شود)</Btn><Btn variant="danger" onClick={() => reject(u)}>⛔ رد</Btn>
+              </li>))}</ul>
+          )}
+        </Card>
+      )}
+
+      <div className="grid lg:grid-cols-2 gap-4">
+        <Card title="🔗 ساخت لینک دعوت برای تیم من" delay={200}>
+          <div className="space-y-4">
+            <Input label="نام شخص" value={f.label} onChange={(v: string) => setF({ ...f, label: v })} placeholder="مثلاً: حسابدار کریمی" />
+            <div><span className="block text-xs font-bold text-mute mb-2">کدام تب‌ها؟ ({fa(f.tabs.length)} از ۷)</span><div className="flex flex-wrap gap-2">{TABS.map(t => <Chip key={t.key} active={f.tabs.includes(t.key)} onClick={() => setF({ ...f, tabs: f.tabs.includes(t.key) ? f.tabs.filter((x: string) => x !== t.key) : [...f.tabs, t.key] })}>{t.icon} {t.label}</Chip>)}</div></div>
+            <div className="grid grid-cols-2 gap-3">
+              <Sel label="اعتبار لینک" value={f.days} onChange={(v: string) => setF({ ...f, days: v })} options={[{ v: "1", l: "۱ روز" }, { v: "7", l: "۷ روز" }, { v: "30", l: "۳۰ روز" }, { v: "0", l: "بدون انقضا ♾️" }]} />
+              <Sel label="تعداد استفاده" value={String(f.maxUses)} onChange={(v: string) => setF({ ...f, maxUses: v })} options={[{ v: "0", l: "نامحدود" }, { v: "1", l: "۱ نفر" }, { v: "5", l: "۵ نفر" }, { v: "20", l: "۲۰ نفر" }]} />
             </div>
+            <Toggle checked={f.canEdit} onChange={(v: boolean) => setF({ ...f, canEdit: v })} label={f.canEdit ? "✏️ اجازه ثبت/ویرایش/حذف" : "👁 فقط مشاهده"} />
+            <Btn onClick={createGrant} className="w-full">🔗 ساخت لینک و کپی</Btn>
+            <p className="text-[11px] text-mute font-bold leading-6">این لینک، شخص را به فضای کاری خودتان وصل می‌کند و همان داده‌های شما را در حد تب‌های انتخابی می‌بیند.</p>
           </div>
-
-          <div className="rounded-2xl bg-surface border border-line shadow-card p-8">
-            <h2 className="text-2xl font-black text-ink">ورود با جیمیل</h2>
-            <p className="text-sm text-mute font-bold mt-2 leading-7">حساب شما همان جیمیل شماست؛ همه داده‌ها در فضای ابری متصل به آن ذخیره می‌شود، نه در کش مرورگر. اگر تأیید نشده باشید، درخواست شما به مدیر ارسال می‌شود.</p>
-            {app.invite && <div className="mt-4"><Badge tone="green">🔗 لینک دعوت شناسایی شد — پس از ورود، به تیم دعوت‌کننده می‌پیوندید</Badge></div>}
-            {!app.online && <div className="mt-4"><Badge tone="gold">🟠 برای ورود اولیه به اینترنت نیاز است</Badge></div>}
-            {!app.configured && (
-              <div className="mt-4 rounded-xl border border-amber/40 bg-amber/10 p-3 text-xs font-bold text-ink leading-6">
-                ⚙️ هنوز کانفیگ Firebase وارد نشده. مقادیر را در فایل <b dir="ltr">lib/firebase.ts</b> جایگزین کنید.
-              </div>
-            )}
-            <button onClick={app.signIn}
-              className="mt-6 w-full flex items-center justify-center gap-3 rounded-xl bg-raise border-2 border-line px-4 py-3.5 font-black text-ink hover:border-brand/50 hover:shadow-glow active:scale-[.98] transition-all">
-              <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
-              ادامه با Google
-            </button>
-            <p className="mt-5 text-[11px] text-mute font-bold text-center leading-6">👑 مدیر کل: nasirahmadrahmati19@gmail.com<br />سایر کاربران پس از تأیید مدیر، مالک فضای خصوصی خود می‌شوند یا با لینک دعوت به تیم یک مالک می‌پیوندند.</p>
-          </div>
-
-          {/* درباره برنامه — موبایل */}
-          <div className="lg:hidden mt-5">
-            <button onClick={() => setAbout(!about)} className="w-full flex items-center justify-between rounded-xl bg-surface border border-line px-4 py-3 text-sm font-black text-ink">
-              <span>ℹ️ درباره برنامه</span><span className="text-mute text-xs">{about ? "▲" : "▼"}</span>
-            </button>
-            {about && (
-              <div className="mt-3 rounded-2xl bg-surface border border-line p-5 space-y-3 animate-pop">
-                <p className="text-xs text-mute font-bold leading-7">{ABOUT}</p>
-                <ul className="space-y-2">
-                  {SECTIONS.map(s => (
-                    <li key={s.name} className="flex items-start gap-2 text-xs">
-                      <span>{s.icon}</span>
-                      <span className="font-black text-ink">{s.name}:</span>
-                      <span className="text-mute font-bold">{s.desc}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {CAPS.map(c => <span key={c.t} className="rounded-full bg-brand/10 border border-brand/25 px-2.5 py-1 text-[10px] font-bold text-brand">{c.icon} {c.t}</span>)}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <p className="mt-5 text-center text-xs text-mute font-bold">📲 پس از ورود، برنامه را روی موبایل نصب کنید — آفلاین هم کار می‌کند.</p>
-        </div>
+        </Card>
+        <Card title="👥 تیم من" delay={240}>
+          {myMembers.length === 0 ? <Empty icon="👥" title="هنوز همکاری ندارید" sub="لینک دعوت بسازید و بفرستید" /> : (
+            <ul>{myMembers.map(u => (
+              <li key={u.id} className="row-line">
+                <button onClick={() => setOpenU(openU === u.id ? null : u.id)} className="w-full flex items-center gap-3 py-3 text-sm">
+                  <div className="w-9 h-9 rounded-full bg-gold/15 grid place-items-center">👤</div>
+                  <div className="flex-1 min-w-0 text-right"><div className="font-black text-ink truncate">{u.name}</div><div className="text-[10px] text-mute font-bold truncate" dir="ltr">{u.email}</div></div>
+                  {u.active === false ? <Badge tone="red">🚫 مسدود</Badge> : <Badge tone="green">{fa(u.tabs?.length || 0)} تب</Badge>}
+                  {!u.canEdit && <Badge tone="blue">👁</Badge>}<span className="text-mute text-xs">{openU === u.id ? "▲" : "▼"}</span>
+                </button>
+                <Expander open={openU === u.id}>
+                  <div className="pb-4 pr-12 space-y-3">
+                    <div className="flex flex-wrap gap-1.5">{TABS.map(t => <Chip key={t.key} active={u.tabs?.includes(t.key)} onClick={() => toggleTab(u, t.key)}>{t.icon} {t.label}</Chip>)}</div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <Toggle checked={!!u.canEdit} onChange={(v: boolean) => patch(u, { canEdit: v }, v ? "✏️ اجازه ویرایش داده شد" : "👁 فقط مشاهده شد")} label="اجازه ویرایش" />
+                      <Toggle checked={u.active !== false} onChange={(v: boolean) => patch(u, { active: v }, v ? "✅ فعال شد" : "🚫 مسدود شد")} label="فعال" />
+                      <Btn variant="danger" onClick={async () => { await deleteDoc(doc(db, "users", u.id)); app.toast("🗑️ دسترسی لغو شد"); }}>🗑️ لغو دسترسی</Btn>
+                    </div>
+                  </div>
+                </Expander>
+              </li>))}</ul>
+          )}
+        </Card>
       </div>
+
+      <Card title="🔗 لینک‌های دعوت من" className="mt-4" delay={300}>
+        {grants.length === 0 ? <Empty icon="🔗" title="لینکی ساخته نشده" /> : (
+          <ul>{grants.map(g => (
+            <li key={g.id} className="row-line">
+              <div className="flex items-center gap-3 py-3 text-sm">
+                <span className="text-lg">🔗</span>
+                <button onClick={() => setOpenG(openG === g.id ? null : g.id)} className="flex-1 min-w-0 text-right"><div className="font-black text-ink">{g.label}</div><div className="text-[10px] text-mute font-bold">{fa(g.tabs?.length || 0)} تب • استفاده: {fa(g.uses || 0)}{g.maxUses ? ` از ${fa(g.maxUses)}` : ""} • {g.expiresAt === 0 ? "بدون انقضا" : expired(g) ? "منقضی ⛔" : `${fa(Math.ceil((g.expiresAt - Date.now()) / 86400000))} روز اعتبار`}</div></button>
+                {!g.active ? <Badge tone="mute">غیرفعال</Badge> : expired(g) ? <Badge tone="red">منقضی</Badge> : <Badge tone="green">فعال ✅</Badge>}
+                <Btn variant="soft" onClick={() => copy(link(g.code))}>📋 کپی</Btn><span className="text-mute text-xs">{openG === g.id ? "▲" : "▼"}</span>
+              </div>
+              <Expander open={openG === g.id}>
+                <div className="pb-4 pr-9 space-y-3">
+                  <div className="rounded-xl bg-raise border border-line px-3 py-2 text-[11px] font-bold text-mute break-all" dir="ltr">{link(g.code)}</div>
+                  <div className="flex flex-wrap gap-1.5">{TABS.map(t => <span key={t.key} className={cx("text-[11px] font-bold rounded-full px-2.5 py-1 border", g.tabs?.includes(t.key) ? "border-green/40 text-green bg-green/10" : "border-line text-mute/50 line-through")}>{t.icon} {t.label}</span>)}</div>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <Badge tone={g.canEdit ? "green" : "blue"}>{g.canEdit ? "✏️ ویرایش مجاز" : "👁 فقط مشاهده"}</Badge>
+                    <Toggle checked={g.active} onChange={async (v: boolean) => { await updateDoc(doc(db, "grants", g.id), { active: v }); app.toast(v ? "✅ لینک فعال شد" : "⛔ لینک غیرفعال شد", "info"); }} label="فعال" />
+                    <Btn variant="danger" onClick={async () => { await deleteDoc(doc(db, "grants", g.id)); app.toast("🗑️ لینک حذف شد"); }}>🗑️ حذف</Btn>
+                  </div>
+                </div>
+              </Expander>
+            </li>))}</ul>
+        )}
+      </Card>
+
+      {app.isSuper && (
+        <Card title="👑 همه کاربران برنامه" className="mt-4" delay={340}>
+          <ul>{allUsers.map(u => (
+            <li key={u.id} className="row-line flex flex-wrap items-center gap-3 py-3 text-sm">
+              <div className="flex-1 min-w-0"><div className="font-black text-ink truncate">{u.name}</div><div className="text-[10px] text-mute font-bold truncate" dir="ltr">{u.email}</div></div>
+              <Badge tone={u.role === "owner" ? "gold" : u.role === "member" ? "green" : u.role === "rejected" ? "red" : "mute"}>{u.role === "owner" ? "👑 مالک" : u.role === "member" ? "✏️ همکار" : u.role === "rejected" ? "⛔ رد شده" : "⏳ در انتظار"}</Badge>
+              {u.role === "pending" && <Btn onClick={() => approve(u)}>✅ تأیید</Btn>}
+              {u.role === "member" && <Btn variant="soft" onClick={() => patch(u, { active: u.active === false }, u.active === false ? "✅ فعال شد" : "🚫 مسدود شد")}>{u.active === false ? "✅ فعال‌سازی" : "🚫 مسدود"}</Btn>}
+            </li>))}</ul>
+        </Card>
+      )}
+
+      <Card title="🏢 نام کسب‌وکار من" className="mt-4" delay={380}>
+        <div className="flex items-end gap-2"><div className="flex-1"><Input label="نام" value={biz} onChange={setBiz} placeholder="شرکت گچساران بادغیس" /></div><Btn onClick={async () => { await setDoc(doc(db, "workspaces", app.ws, "meta", "settings"), { businessName: biz }, { merge: true }); app.toast("✅ نام ذخیره شد"); }}>✅ ذخیره</Btn></div>
+      </Card>
+
+      <Card title="🗑️ پاک کردن داده‌ها" className="mt-4" delay={420}>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="flex-1 text-xs text-mute font-bold leading-6">همهٔ رکوردهای این فضای کاری (مشتریان، گدام، روزنامچه، فاکتور، سهام، مصارف، قرض‌ها) حذف می‌شود. تا چند ثانیه با دکمهٔ «بازگردانی» قابل برگشت است.</p>
+          <Btn variant="danger" onClick={() => setConfirmWipe(true)}>🗑️ پاک کردن همه داده‌ها</Btn>
+        </div>
+      </Card>
+      <Modal open={confirmWipe} onClose={() => setConfirmWipe(false)} title="⚠️ تأیید حذف همه داده‌ها">
+        <p className="text-sm font-bold text-ink leading-7">همهٔ داده‌های این فضای کاری حذف می‌شود. مطمئن هستید؟</p>
+        <div className="mt-4 flex gap-2"><Btn variant="danger" className="flex-1" onClick={async () => { setConfirmWipe(false); await app.wipeAll(); }}>بله، همه را پاک کن</Btn><Btn variant="ghost" onClick={() => setConfirmWipe(false)}>انصراف</Btn></div>
+      </Modal>
     </div>
   );
 }
