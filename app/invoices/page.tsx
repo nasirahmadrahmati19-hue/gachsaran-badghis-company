@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useApp, Op } from "@/lib/store";
 import { fa, money, sum, nid, jStr, jFa, jValid, CURRENCIES } from "@/lib/utils";
-import { PageHead, Stat, Card, Btn, Input, NumInput, JDateInput, Sel, SearchBox, Empty, Drawer, Modal, IconBtn } from "@/lib/ui";
+import { PageHead, Stat, Card, Btn, Input, NumInput, JDateInput, Sel, SearchBox, Empty, Drawer, Modal, ActionsMenu } from "@/lib/ui";
 
 export default function Invoices() {
   const app = useApp();
@@ -21,7 +21,7 @@ export default function Invoices() {
   const totalA = sum(data.invoices.filter((i: any) => i.currency === "AFN"), (i: any) => i.total);
   const totalBags = sum(data.invoices, (i: any) => i.bori);
   const totalKg = sum(data.invoices, (i: any) => (i.bori || 0) * (i.weight || 0));
-  const blank = () => ({ customerName: "", bori: 0, price: 0, currency: "AFN", discount: 0, dateJ: jStr(), variety: "گچ", weight: 50 });
+  const blank = () => ({ customerName: "", bori: 0, price: 0, currency: "AFN", discount: 0, dateJ: jStr(), variety: "گچ", weight: 0 });
   const calc = (f: any) => Math.max(0, (f.bori || 0) * (f.price || 0) - (f.discount || 0));
   const kg = (f: any) => (f.bori || 0) * (f.weight || 0);
   const nextNo = data.invoices.reduce((a: number, i: any) => Math.max(a, i.no || 0), 0) + 1;
@@ -41,13 +41,11 @@ export default function Invoices() {
     ];
     if (await app.commit(ops, "🧾 فاکتور ثبت شد — گدام و روزنامچه به‌روز شد")) setForm(null);
   };
-
   const del = async (inv: any) => {
     const ops: Op[] = [{ t: "del", c: "invoices", id: inv.id }];
     [inv.jId, inv.mId, inv.gId].forEach((x: string, i: number) => { if (x) ops.push({ t: "del", c: i === 1 ? "warehouse" : "journal", id: x }); });
     if (await app.commit(ops, "🗑️ فاکتور و اثراتش حذف شد")) setView(null);
   };
-
   const shareText = (inv: any) =>
     `🧾 فاکتور فروش — ${biz}\nشماره: ${fa(inv.no)}\nتاریخ: ${jFa(inv.dateJ)}\nمشتری: ${inv.customerName}\n${fa(inv.bori)} بوجی گچ × ${fa(inv.price)} ${inv.currency}\nوزن هر بوجی: ${fa(inv.weight || 0)} kg\nوزن کل: ${fa((inv.bori || 0) * (inv.weight || 0))} kg\nتخفیف: ${fa(inv.discount || 0)}\n————————\nجمع کل: ${money(inv.total, inv.currency)} ✅\n${location.origin}/invoices?open=${inv.id}`;
   const share = async (inv: any) => {
@@ -62,33 +60,30 @@ export default function Invoices() {
       <PageHead icon="🧾" title="فاکتور" sub="فروش بوجی گچ — کسر خودکار از گدام، ثبت در روزنامچه">
         {canEdit && <Btn onClick={() => setForm(blank())}>➕ فاکتور جدید</Btn>}
       </PageHead>
-
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <Stat icon="🧾" label="تعداد فاکتورها" value={fa(data.invoices.length)} hue="#F2B33D" />
         <Stat icon="💰" label="مجموع فروش (AFN)" value={money(totalA)} hue="#2F9E44" delay={70} />
         <Stat icon="📦" label="بوجی فروخته‌شده" value={`${fa(totalBags)} بوجی`} hue="#3E63DD" delay={140} />
         <Stat icon="⚖️" label="وزن کل فروخته‌شده" value={`${fa(totalKg)} kg`} hue="#12A5A5" delay={210} />
       </div>
-
       <Card delay={200}>
         <div className="mb-4"><SearchBox value={q} onChange={setQ} placeholder="جستجوی مشتری یا شماره فاکتور…" /></div>
         {rows.length === 0 ? <Empty icon="🧾" title="فاکتوری نیست" action={canEdit && <Btn onClick={() => setForm(blank())}>➕ اولین فاکتور</Btn>} /> : (
           <ul>
             {rows.map((inv: any) => (
               <li key={inv.id} className="row-line flex items-center gap-3 py-3 text-sm">
-                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-gold/25 to-brand/15 grid place-items-center font-black text-brand">#{fa(inv.no)}</span>
+                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-gold/25 to-brand/15 grid place-items-center font-black text-brand shrink-0">#{fa(inv.no)}</span>
                 <button onClick={() => setView(inv)} className="flex-1 min-w-0 text-right">
                   <div className="font-black text-ink truncate">{inv.customerName}</div>
                   <div className="text-[10px] text-mute font-bold">{jFa(inv.dateJ)} • {fa(inv.bori)} بوجی گچ • {fa((inv.bori || 0) * (inv.weight || 0))} kg</div>
                 </button>
-                <span className="font-black text-ink">{money(inv.total, inv.currency)}</span>
-                <div className="flex">
-                  <IconBtn title="اشتراک" onClick={() => share(inv)}>📤</IconBtn>
-                  {canEdit && <>
-                    <IconBtn title="ویرایش" onClick={() => setForm({ ...inv, variety: "گچ" })}>✏️</IconBtn>
-                    <IconBtn title="حذف" onClick={() => del(inv)}>🗑️</IconBtn>
-                  </>}
-                </div>
+                <span className="font-black text-ink shrink-0">{money(inv.total, inv.currency)}</span>
+                <ActionsMenu items={[
+                  { icon: "👁", label: "مشاهده فاکتور", onClick: () => setView(inv) },
+                  { icon: "📤", label: "اشتراک‌گذاری", onClick: () => share(inv) },
+                  canEdit && { icon: "✏️", label: "ویرایش", onClick: () => setForm({ ...inv, variety: "گچ", weight: inv.weight || 0 }) },
+                  canEdit && { icon: "🗑️", label: "حذف", tone: "danger", onClick: () => del(inv) }
+                ]} />
               </li>
             ))}
           </ul>
@@ -110,19 +105,15 @@ export default function Invoices() {
           )}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <NumInput label="تعداد بوجی *" value={form.bori} onChange={(v: number) => setForm({ ...form, bori: v })} suffix="بوجی" />
-            <NumInput label="وزن هر بوجی" value={form.weight} onChange={(v: number) => setForm({ ...form, weight: v })} suffix="kg" />
+            <NumInput label="وزن هر بوجی (دستی)" value={form.weight} onChange={(v: number) => setForm({ ...form, weight: v })} suffix="kg" />
             <NumInput label="قیمت فی *" value={form.price} onChange={(v: number) => setForm({ ...form, price: v })} suffix={form.currency} />
             <NumInput label="تخفیف" value={form.discount} onChange={(v: number) => setForm({ ...form, discount: v })} suffix={form.currency} />
             <Sel label="ارز" value={form.currency} onChange={(v: string) => setForm({ ...form, currency: v })} options={CURRENCIES.map(c => ({ v: c, l: c }))} />
           </div>
           <JDateInput label="تاریخ" value={form.dateJ} onChange={(v: string) => setForm({ ...form, dateJ: v })} />
           <div className="grid sm:grid-cols-2 gap-3">
-            <div className="rounded-xl bg-gradient-to-l from-brand/10 to-gold/10 border border-brand/25 px-4 py-3 flex items-center justify-between">
-              <span className="text-sm font-bold text-mute">جمع کل:</span><span className="text-xl font-black text-brand">{money(calc(form), form.currency)}</span>
-            </div>
-            <div className="rounded-xl bg-gradient-to-l from-teal/10 to-blue/10 border border-teal/25 px-4 py-3 flex items-center justify-between">
-              <span className="text-sm font-bold text-mute">وزن کل:</span><span className="text-xl font-black text-teal">{fa(kg(form))} kg</span>
-            </div>
+            <div className="rounded-xl bg-gradient-to-l from-brand/10 to-gold/10 border border-brand/25 px-4 py-3 flex items-center justify-between"><span className="text-sm font-bold text-mute">جمع کل:</span><span className="text-xl font-black text-brand">{money(calc(form), form.currency)}</span></div>
+            <div className="rounded-xl bg-gradient-to-l from-teal/10 to-blue/10 border border-teal/25 px-4 py-3 flex items-center justify-between"><span className="text-sm font-bold text-mute">وزن کل:</span><span className="text-xl font-black text-teal">{fa(kg(form))} kg</span></div>
           </div>
           <Btn onClick={save} className="w-full">✅ ثبت فاکتور + کسر از گدام + روزنامچه</Btn>
         </div>}
@@ -148,9 +139,7 @@ export default function Invoices() {
                 <tr className="border-b border-line"><td className="py-2.5 font-bold text-mute">تخفیف</td><td className="py-2.5 font-bold text-ink text-left">{money(view.discount || 0, view.currency)}</td></tr>
               </tbody>
             </table>
-            <div className="mt-4 rounded-xl bg-gradient-to-l from-brand to-amber text-white px-4 py-3 flex items-center justify-between">
-              <span className="font-bold text-sm">جمع کل</span><span className="font-black text-xl">{money(view.total, view.currency)}</span>
-            </div>
+            <div className="mt-4 rounded-xl bg-gradient-to-l from-brand to-amber text-white px-4 py-3 flex items-center justify-between"><span className="font-bold text-sm">جمع کل</span><span className="font-black text-xl">{money(view.total, view.currency)}</span></div>
             <p className="mt-4 text-center text-[10px] font-bold text-mute">تشکر از معامله شما ✅ — {biz}</p>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 no-print">
