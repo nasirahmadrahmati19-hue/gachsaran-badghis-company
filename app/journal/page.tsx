@@ -2,14 +2,13 @@
 import React, { useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
 import { fa, money, sum, nid, jStr, jFa, jValid, CURRENCIES } from "@/lib/utils";
-import { PageHead, Stat, Card, Btn, Input, NumInput, JDateInput, Sel, SearchBox, Chip, Empty, Modal, Badge, IconBtn } from "@/lib/ui";
+import { PageHead, Stat, Card, Btn, Input, NumInput, JDateInput, Sel, SearchBox, Chip, Empty, Modal, ActionsMenu } from "@/lib/ui";
 
-const SOURCES: any = { customers: "👥 مشتریان", warehouse: "🌾 گدام", invoices: "🧾 فاکتور", shareholders: "🤝 سهام", expenses: "💸 مصارف", accounts: "📊 حسابات", manual: "✍️ دستی" };
+const SOURCES: any = { customers: "👥 مشتریان", warehouse: "📦 گدام", invoices: "🧾 فاکتور", shareholders: "🤝 سهام", expenses: "💸 مصارف", accounts: "📊 حسابات", manual: "✍️ دستی" };
 const blank = () => ({ title: "", type: "in", amount: 0, currency: "AFN", dateJ: jStr(), note: "" });
-
 export default function Journal() {
   const app = useApp();
-  const { data, canEdit, user } = app;
+  const { data, canEdit } = app;
   const [f, setF] = useState({ type: "all", source: "all", q: "", from: "", to: "" });
   const [form, setForm] = useState<any>(null);
   const [views, setViews] = useState<any[]>(() => { try { return JSON.parse(localStorage.getItem("jviews") || "[]"); } catch { return []; } });
@@ -24,12 +23,10 @@ export default function Journal() {
     if (f.to && jValid(f.to) && j.dateJ > f.to) return false;
     return true;
   }), [data.journal, f]);
-
   const moneyRows = rows.filter((j: any) => j.kind !== "goods");
   const inA = sum(moneyRows.filter((j: any) => j.type === "in" && j.currency === "AFN"), (j: any) => j.amount);
   const outA = sum(moneyRows.filter((j: any) => j.type === "out" && j.currency === "AFN"), (j: any) => j.amount);
   const otherCur = CURRENCIES.filter(c => c !== "AFN" && moneyRows.some((j: any) => j.currency === c));
-
   const persistViews = (v: any[]) => { setViews(v); localStorage.setItem("jviews", JSON.stringify(v)); };
   const addManual = async () => {
     if (!form.title.trim() || !jValid(form.dateJ)) return app.toast("شرح و تاریخ معتبر لازم است", "err");
@@ -39,30 +36,18 @@ export default function Journal() {
 
   return (
     <div>
-      <PageHead icon="📒" title="روزنامچه" sub="همه ورودی‌ها و خروجی‌های برنامه — خودکار و دستی">
-        {canEdit && <Btn onClick={() => setForm(blank())}>➕ تراکنش دستی</Btn>}
-      </PageHead>
-
+      <PageHead icon="📒" title="روزنامچه" sub="همه ورودی‌ها و خروجی‌های برنامه — خودکار و دستی">{canEdit && <Btn onClick={() => setForm(blank())}>➕ تراکنش دستی</Btn>}</PageHead>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
         <Stat icon="⬆️" label="مجموع واردات (فیلترشده)" value={money(inA)} hue="#2F9E44" />
         <Stat icon="⬇️" label="مجموع خارجات (فیلترشده)" value={money(outA)} hue="#E5484D" delay={70} />
-        <Stat icon="🧮" label="مانده" value={money(inA - outA)} hue="#F2B33D" delay={140}
-          sub={otherCur.map(c => `${c}: ${fa(sum(moneyRows.filter((j: any) => j.currency === c && j.type === "in"), (j: any) => j.amount) - sum(moneyRows.filter((j: any) => j.currency === c && j.type === "out"), (j: any) => j.amount))}`).join(" • ") || undefined} />
+        <Stat icon="🧮" label="مانده" value={money(inA - outA)} hue="#F2B33D" delay={140} sub={otherCur.map(c => `${c}: ${fa(sum(moneyRows.filter((j: any) => j.currency === c && j.type === "in"), (j: any) => j.amount) - sum(moneyRows.filter((j: any) => j.currency === c && j.type === "out"), (j: any) => j.amount))}`).join(" • ") || undefined} />
       </div>
-
       <Card delay={200}>
         <div className="space-y-3 mb-4">
           <div className="flex flex-wrap items-center gap-3">
             <SearchBox value={f.q} onChange={(v: string) => setF({ ...f, q: v })} placeholder="جستجوی شرح…" />
-            <div className="flex gap-2">
-              <Chip active={f.type === "all"} onClick={() => setF({ ...f, type: "all" })}>همه</Chip>
-              <Chip active={f.type === "in"} onClick={() => setF({ ...f, type: "in" })}>⬆️ وارد</Chip>
-              <Chip active={f.type === "out"} onClick={() => setF({ ...f, type: "out" })}>⬇️ خارج</Chip>
-            </div>
-            <select value={f.source} onChange={e => setF({ ...f, source: e.target.value })} className="rounded-xl bg-raise border border-line px-3 py-2 text-xs font-bold text-ink">
-              <option value="all">همه بخش‌ها</option>
-              {Object.entries(SOURCES).map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            <div className="flex gap-2"><Chip active={f.type === "all"} onClick={() => setF({ ...f, type: "all" })}>همه</Chip><Chip active={f.type === "in"} onClick={() => setF({ ...f, type: "in" })}>⬆️ وارد</Chip><Chip active={f.type === "out"} onClick={() => setF({ ...f, type: "out" })}>⬇️ خارج</Chip></div>
+            <select value={f.source} onChange={e => setF({ ...f, source: e.target.value })} className="rounded-xl bg-raise border border-line px-3 py-2 text-xs font-bold text-ink"><option value="all">همه بخش‌ها</option>{Object.entries(SOURCES).map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}</select>
           </div>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-36"><JDateInput label="از تاریخ" value={f.from} onChange={(v: string) => setF({ ...f, from: v })} /></div>
@@ -82,33 +67,25 @@ export default function Journal() {
             </div>
           )}
         </div>
-
         {rows.length === 0 ? <Empty icon="📒" title="تراکنشی یافت نشد" /> : (
           <ul>
             {rows.map((j: any) => (
-              <li key={j.id} className="row-line flex items-center gap-3 py-3 text-sm group">
-                <span className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 ${j.type === "in" ? "bg-green/12" : "bg-red/12"}`}>{j.type === "in" ? "⬆️" : "⬇️"}</span>
+              <li key={j.id} className="row-line flex items-center gap-3 py-3 text-sm">
+                <span className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 ${j.type === "in" ? "bg-green/10" : "bg-red/10"}`}>{j.type === "in" ? "⬆️" : "⬇️"}</span>
                 <div className="flex-1 min-w-0">
                   <div className="font-bold text-ink truncate">{j.title}</div>
-                  <div className="text-[10px] text-mute font-bold flex gap-2 flex-wrap">
-                    <span>{jFa(j.dateJ)}</span><span>{SOURCES[j.source] || j.source}</span>{j.note && <span>📝 {j.note}</span>}
-                  </div>
+                  <div className="text-[10px] text-mute font-bold flex gap-2 flex-wrap"><span>{jFa(j.dateJ)}</span><span>{SOURCES[j.source] || j.source}</span>{j.note && <span>📝 {j.note}</span>}</div>
                 </div>
-                <div className="text-left shrink-0">
-                  <div className={`font-black ${j.type === "in" ? "text-green" : "text-red"}`}>{j.kind === "goods" ? `${fa(j.bori)} بوجی` : money(j.amount, j.currency)}</div>
-                </div>
-                {canEdit && j.source === "manual" && (
-                  <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
-                    <IconBtn title="ویرایش" onClick={() => setForm({ ...j })}>✏️</IconBtn>
-                    <IconBtn title="حذف" onClick={() => app.commit([{ t: "del", c: "journal", id: j.id }], "🗑️ حذف شد")}>🗑️</IconBtn>
-                  </div>
-                )}
+                <div className={`font-black shrink-0 ${j.type === "in" ? "text-green" : "text-red"}`}>{j.kind === "goods" ? `${fa(j.bori)} بوجی` : money(j.amount, j.currency)}</div>
+                <ActionsMenu items={canEdit && j.source === "manual" ? [
+                  { icon: "✏️", label: "ویرایش", onClick: () => setForm({ ...j }) },
+                  { icon: "🗑️", label: "حذف", tone: "danger", onClick: () => app.commit([{ t: "del", c: "journal", id: j.id }], "🗑️ حذف شد") }
+                ] : []} />
               </li>
             ))}
           </ul>
         )}
       </Card>
-
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? "✏️ ویرایش تراکنش" : "➕ تراکنش دستی"}>
         {form && <div className="space-y-3">
           <Input label="شرح *" value={form.title} onChange={(v: string) => setForm({ ...form, title: v })} />
@@ -122,12 +99,8 @@ export default function Journal() {
           <Btn onClick={addManual} className="w-full">✅ ثبت</Btn>
         </div>}
       </Modal>
-
       <Modal open={saveView} onClose={() => setSaveView(false)} title="💾 ذخیره نمای فیلترها">
-        <div className="space-y-3">
-          <Input label="نام نما" value={vName} onChange={setVName} placeholder="مثلاً: مصارف این ماه" />
-          <Btn className="w-full" onClick={() => { if (!vName.trim()) return; persistViews([...views, { name: vName, f }]); setVName(""); setSaveView(false); app.toast("💾 نما ذخیره شد"); }}>✅ ذخیره</Btn>
-        </div>
+        <div className="space-y-3"><Input label="نام نما" value={vName} onChange={setVName} placeholder="مثلاً: مصارف این ماه" /><Btn className="w-full" onClick={() => { if (!vName.trim()) return; persistViews([...views, { name: vName, f }]); setVName(""); setSaveView(false); app.toast("💾 نما ذخیره شد"); }}>✅ ذخیره</Btn></div>
       </Modal>
     </div>
   );
