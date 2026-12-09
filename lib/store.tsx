@@ -1,9 +1,9 @@
 "use client";
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { onAuthStateChanged, User } from "firebase/auth";
-import { doc, collection, onSnapshot, query, orderBy, getDoc, setDoc, updateDoc, writeBatch, arrayUnion } from "firebase/firestore";
+import { doc, collection, onSnapshot, query, orderBy, getDoc, getDocs, setDoc, updateDoc, writeBatch, arrayUnion } from "firebase/firestore";
 import { auth, db, SUPER, WEB3FORMS_KEY, emailOn, configured, googleSignIn, getRedirectResult, signOut } from "./firebase";
-import { TABS, TabKey, tabForColl, nid } from "./utils";
+import { TABS, TabKey, tabForColl, nid, fa } from "./utils";
 
 const COLLS = ["customers", "warehouse", "journal", "invoices", "shareholders", "expenses", "loans"] as const;
 export type Coll = (typeof COLLS)[number];
@@ -160,15 +160,25 @@ export function AppProvider({ children }: any) {
   }, [installEvt, toast]);
 
   const demoCount = COLLS.reduce((a, c) => a + data[c].filter((x: any) => x.demo).length, 0);
-  const wipeDemo = useCallback(async () => {
-    const ops: Op[] = []; COLLS.forEach(c => data[c].filter((x: any) => x.demo).forEach((x: any) => ops.push({ t: "del", c, id: x.id })));
-    if (ops.length) await commit(ops, "🗑️ داده‌های نمونه پاک شد");
-  }, [data, commit]);
   const wipeAll = useCallback(async () => {
-    const ops: Op[] = []; COLLS.forEach(c => data[c].forEach((x: any) => ops.push({ t: "del", c, id: x.id })));
-    if (!ops.length) { toast("داده‌ای برای پاک کردن نیست", "info"); return; }
-    await commit(ops, "🗑️ همه داده‌ها پاک شد");
-  }, [data, commit]);
+    if (!isOwner || !ws) { toast("فقط مالک می‌تواند همه داده‌ها را پاک کند", "err"); return; }
+    try {
+      let total = 0;
+      for (const c of COLLS) {
+        const snap = await getDocs(collection(db, "workspaces", ws, c));
+        const docs = snap.docs;
+        for (let i = 0; i < docs.length; i += 400) {
+          const b = writeBatch(db);
+          const chunk = docs.slice(i, i + 400);
+          chunk.forEach(d => b.delete(d.ref));
+          await b.commit();
+          total += chunk.length;
+        }
+      }
+      toast(total ? `🗑️ ${fa(total)} رکورد برای همیشه پاک شد` : "داده‌ای برای پاک کردن نبود", "info");
+    } catch { toast("❌ پاک کردن ناموفق بود — دسترسی/Rules را بررسی کنید", "err"); }
+  }, [isOwner, ws, toast]);
+  const wipeDemo = wipeAll;
 
   const ready = authReady && (!user || profileReady);
   const value = { user, profile, ready, online, theme, setTheme: setThemeState, tabs, canEdit, isOwner, isSuper, ws, emailOn, data, settings, setSettings, demoCount, wipeDemo, wipeAll, toast, commit, signIn, logout, install, canInstall: !!installEvt, invite, configured, biz: settings?.businessName || "شرکت گچساران بادغیس" };
