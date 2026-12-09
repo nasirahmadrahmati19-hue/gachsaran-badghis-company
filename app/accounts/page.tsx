@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { useApp, Op } from "@/lib/store";
 import { fa, money, sum, jStr, jFa, jAddDays, weekdayOf, nid, CURRENCIES, CHART } from "@/lib/utils";
-import { PageHead, Stat, Card, Btn, Input, NumInput, JDateInput, Sel, Empty, Expander, IconBtn, Badge } from "@/lib/ui";
+import { PageHead, Stat, Card, Btn, Input, NumInput, JDateInput, Sel, Empty, Expander, IconBtn, Badge, ActionsMenu } from "@/lib/ui";
 
 export default function Accounts() {
   const app = useApp();
@@ -18,7 +18,6 @@ export default function Accounts() {
   const cashOut = sum(data.journal.filter((j: any) => j.kind !== "goods" && j.type === "out" && j.currency === "AFN"), (j: any) => j.amount);
   const receivable = sum(data.customers, (c: any) => c.debt);
   const payable = sum(data.loans, (l: any) => (l.amount || 0) - (l.paid || 0));
-
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = jStr(jAddDays(i - 6));
     const rows = data.journal.filter((j: any) => j.dateJ === d && j.kind !== "goods" && j.currency === "AFN");
@@ -29,10 +28,9 @@ export default function Accounts() {
 
   const addLoan = async () => {
     if (!f.party.trim() || !f.amount) return app.toast("نام طرف و مبلغ لازم است", "err");
-    const id = nid(), jId = nid();
     const ops: Op[] = [
-      { t: "set", c: "loans", id, d: { ...f, paid: 0, ts: Date.now() } },
-      { t: "set", c: "journal", id: jId, d: { dateJ: f.dateJ, title: `قرض از ${f.party}`, type: "in", amount: f.amount, currency: f.currency, source: "accounts", kind: "money", note: f.note, ts: Date.now() } }
+      { t: "set", c: "loans", id: nid(), d: { ...f, paid: 0, ts: Date.now() } },
+      { t: "set", c: "journal", id: nid(), d: { dateJ: f.dateJ, title: `قرض از ${f.party}`, type: "in", amount: f.amount, currency: f.currency, source: "accounts", kind: "money", note: f.note, ts: Date.now() } }
     ];
     if (await app.commit(ops, "✅ قرض ثبت شد")) { setShowForm(false); setF({ party: "", amount: 0, currency: "AFN", dateJ: jStr(), note: "" }); }
   };
@@ -46,28 +44,22 @@ export default function Accounts() {
 
   return (
     <div>
-      <PageHead icon="📊" title="حسابات" sub={`سلام ${app.user?.displayName?.split(" ")[0] || ""} 👋 — امروز ${jFa(jStr())}`}>
-        {canEdit && has("accounts") && <Btn onClick={() => setShowForm(true)}>➕ ثبت قرض</Btn>}
-      </PageHead>
-
+      <PageHead icon="📊" title="حسابات" sub={`سلام ${app.user?.displayName?.split(" ")[0] || ""} 👋 — امروز ${jFa(jStr())}`}>{canEdit && has("accounts") && <Btn onClick={() => setShowForm(true)}>➕ ثبت قرض</Btn>}</PageHead>
       {app.isOwner && app.demoCount > 0 && !hideDemo && (
-        <div className="mb-5 rounded-2xl border border-blue/30 bg-blue/8 px-5 py-3.5 flex flex-wrap items-center gap-3 animate-fadeUp">
-          <span className="text-sm font-bold text-ink flex-1">🌾 {fa(app.demoCount)} رکورد نمونه برای شروع بارگذاری شده تا برنامه را زنده ببینید.</span>
+        <div className="mb-5 rounded-2xl border border-blue/30 bg-blue/10 px-5 py-3.5 flex flex-wrap items-center gap-3 animate-fadeUp">
+          <span className="text-sm font-bold text-ink flex-1">📦 {fa(app.demoCount)} رکورد نمونه باقی مانده است.</span>
           <Btn variant="danger" onClick={app.wipeDemo}>🗑️ پاک کردن نمونه‌ها</Btn>
-          <IconBtn title="پنهون کردن پیام" onClick={() => { localStorage.setItem("hideDemo", "1"); setHideDemo(true); }}>✕</IconBtn>
+          <IconBtn title="پنهان کردن پیام" onClick={() => { localStorage.setItem("hideDemo", "1"); setHideDemo(true); }}>✕</IconBtn>
         </div>
       )}
-
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <Stat icon="🌾" label="بوجی در گدام" value={`${fa(stock)} بوجی`} sub="ورودی − خروجی" hue={CHART[0]} locked={!has("warehouse")} delay={0} />
+        <Stat icon="📦" label="بوجی در گدام" value={`${fa(stock)} بوجی`} sub="ورودی − خروجی" hue={CHART[0]} locked={!has("warehouse")} delay={0} />
         <Stat icon="💰" label="پول نقد (صندوق)" value={money(cashIn - cashOut)} sub={`وارد ${fa(cashIn)} • خارج ${fa(cashOut)}`} hue={CHART[4]} locked={!has("journal")} delay={70} />
         <Stat icon="📈" label="طلب ما" value={money(receivable)} sub="قرض مشتریان به ما" hue={CHART[2]} locked={!has("customers")} delay={140} />
         <Stat icon="📉" label="قرض ما" value={money(payable)} sub="بدهی ما به دیگران" hue={CHART[5]} locked={!has("accounts")} delay={210} />
       </div>
-
       <div className="grid lg:grid-cols-5 gap-4">
-        <Card title="📈 جریان پول — ۷ روز اخیر (AFN)" className="lg:col-span-3" delay={260}
-          action={<div className="flex gap-3 text-[11px] font-black"><span className="text-green">⬆️ وارد</span><span className="text-red">⬇️ خارج</span></div>}>
+        <Card title="📈 جریان پول — ۷ روز اخیر (AFN)" className="lg:col-span-3" delay={260} action={<div className="flex gap-3 text-[11px] font-black"><span className="text-green">⬆️ وارد</span><span className="text-red">⬇️ خارج</span></div>}>
           {!has("journal") ? <Empty icon="🔒" title="دسترسی ندارید" /> : (
             <div className="flex items-end justify-between gap-2 h-44">
               {days.map((d, i) => (
@@ -82,22 +74,17 @@ export default function Accounts() {
             </div>
           )}
         </Card>
-
         <Card title="📒 آخرین تراکنش‌ها" className="lg:col-span-2" delay={330}>
-          {!has("journal") ? <Empty icon="🔒" title="دسترسی ندارید" /> : recent.length === 0 ? <Empty title="هنوز تراکنشی نیست" /> : (
-            <ul className="space-y-2.5">
-              {recent.map((j: any) => (
-                <li key={j.id} className="flex items-center gap-3 text-sm">
-                  <span className={`w-8 h-8 rounded-xl grid place-items-center text-xs ${j.type === "in" ? "bg-green/12 text-green" : "bg-red/12 text-red"}`}>{j.type === "in" ? "⬆️" : "⬇️"}</span>
-                  <div className="flex-1 min-w-0"><div className="font-bold text-ink truncate">{j.title}</div><div className="text-[10px] text-mute font-bold">{jFa(j.dateJ)}</div></div>
-                  <span className="font-black text-xs text-ink">{j.kind === "goods" ? `${fa(j.bori)} بوجی` : fa(j.amount)}</span>
-                </li>
-              ))}
-            </ul>
+          {!has("journal") ? <Empty icon="🔒" title="دسترسی ندارید" /> : recent.length === 0 ? <Empty icon="📒" title="هنوز تراکنشی نیست" /> : (
+            <ul className="space-y-2.5">{recent.map((j: any) => (
+              <li key={j.id} className="flex items-center gap-3 text-sm">
+                <span className={`w-8 h-8 rounded-xl grid place-items-center text-xs ${j.type === "in" ? "bg-green/10 text-green" : "bg-red/10 text-red"}`}>{j.type === "in" ? "⬆️" : "⬇️"}</span>
+                <div className="flex-1 min-w-0"><div className="font-bold text-ink truncate">{j.title}</div><div className="text-[10px] text-mute font-bold">{jFa(j.dateJ)}</div></div>
+                <span className="font-black text-xs text-ink">{j.kind === "goods" ? `${fa(j.bori)} بوجی` : fa(j.amount)}</span>
+              </li>))}</ul>
           )}
         </Card>
       </div>
-
       {has("accounts") && (
         <Card title="📉 قرض‌های ما" className="mt-4" delay={400} action={<Badge tone="red">باقی‌مانده: {money(payable)}</Badge>}>
           {data.loans.length === 0 ? <Empty icon="🤝" title="قرضی ثبت نشده" sub="از دکمه «ثبت قرض» استفاده کنید" /> : (
@@ -106,18 +93,20 @@ export default function Accounts() {
                 const rem = (l.amount || 0) - (l.paid || 0);
                 return (
                   <li key={l.id} className="row-line">
-                    <button onClick={() => setOpenLoan(openLoan === l.id ? null : l.id)} className="w-full flex items-center gap-3 py-3 text-sm">
-                      <span className="text-lg">🤝</span>
-                      <span className="flex-1 text-right font-bold text-ink">{l.party}</span>
-                      <span className="text-[11px] text-mute font-bold">{jFa(l.dateJ)}</span>
-                      <Badge tone={rem > 0 ? "red" : "green"}>{rem > 0 ? money(rem, l.currency) : "تصفیه ✅"}</Badge>
-                      <span className="text-mute text-xs">{openLoan === l.id ? "▲" : "▼"}</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => setOpenLoan(openLoan === l.id ? null : l.id)} className="flex-1 flex items-center gap-3 py-3 text-sm min-w-0">
+                        <span className="text-lg">🤝</span>
+                        <span className="flex-1 text-right font-bold text-ink truncate">{l.party}</span>
+                        <span className="text-[11px] text-mute font-bold">{jFa(l.dateJ)}</span>
+                        <Badge tone={rem > 0 ? "red" : "green"}>{rem > 0 ? money(rem, l.currency) : "تصفیه ✅"}</Badge>
+                        <span className="text-mute text-xs">{openLoan === l.id ? "▲" : "▼"}</span>
+                      </button>
+                      <ActionsMenu items={canEdit ? [{ icon: "🗑️", label: "حذف", tone: "danger", onClick: () => app.commit([{ t: "del", c: "loans", id: l.id }], "🗑️ قرض حذف شد") }] : []} />
+                    </div>
                     <Expander open={openLoan === l.id}>
-                      <div className="pb-4 pr-9 flex flex-wrap items-end gap-2">
+                      <div className="pb-4 pr-9 flex flex-wrap items-end gap-3">
                         <span className="text-xs font-bold text-mute">اصل: {money(l.amount, l.currency)} • پرداخت‌شده: {money(l.paid || 0, l.currency)}</span>
                         {canEdit && rem > 0 && <RepayBox onPay={(x: number) => repay(l, Math.min(x, rem))} />}
-                        {canEdit && <Btn variant="danger" onClick={() => app.commit([{ t: "del", c: "loans", id: l.id }], "🗑️ قرض حذف شد")}>🗑️ حذف</Btn>}
                       </div>
                     </Expander>
                   </li>
@@ -127,7 +116,6 @@ export default function Accounts() {
           )}
         </Card>
       )}
-
       {showForm && (
         <Card title="➕ ثبت قرض جدید" className="mt-4">
           <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -142,13 +130,7 @@ export default function Accounts() {
     </div>
   );
 }
-
 function RepayBox({ onPay }: any) {
   const [x, setX] = useState(0);
-  return (
-    <div className="flex items-end gap-2">
-      <NumInput label="بازپرداخت" value={x} onChange={setX} suffix="AFN" />
-      <Btn variant="soft" onClick={() => { onPay(x); setX(0); }}>💸 پرداخت</Btn>
-    </div>
-  );
+  return <div className="flex items-end gap-2"><NumInput label="بازپرداخت" value={x} onChange={setX} suffix="AFN" /><Btn variant="soft" onClick={() => { onPay(x); setX(0); }}>💸 پرداخت</Btn></div>;
 }
