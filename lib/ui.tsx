@@ -17,6 +17,37 @@ export function Btn({ children, onClick, variant = "solid", className = "", disa
 export const IconBtn = ({ children, onClick, title, className = "" }: any) => (
   <button type="button" title={title} onClick={onClick} className={cx("w-9 h-9 rounded-xl grid place-items-center text-base hover:bg-ink/10 active:scale-90 transition-all", className)}>{children}</button>
 );
+export function ActionsMenu({ items, className = "" }: any) {
+  const list = (items || []).filter(Boolean);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc); document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  if (!list.length) return null;
+  return (
+    <div className={cx("relative shrink-0", className)} ref={ref}>
+      <button type="button" title="گزینه‌ها" aria-haspopup="menu" aria-expanded={open}
+        onClick={e => { e.stopPropagation(); setOpen((o: boolean) => !o); }}
+        className={cx("w-9 h-9 rounded-xl grid place-items-center text-lg font-black leading-none transition-all active:scale-90", open ? "bg-brand/15 text-brand" : "text-mute hover:text-ink hover:bg-ink/10")}>⋮</button>
+      {open && (
+        <div role="menu" className="absolute left-0 top-full mt-1 z-[60] min-w-[172px] rounded-xl bg-surface border border-line shadow-card p-1.5 animate-pop">
+          {list.map((it: any, i: number) => (
+            <button key={i} type="button" role="menuitem"
+              onClick={e => { e.stopPropagation(); setOpen(false); it.onClick?.(); }}
+              className={cx("w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-bold text-right transition-colors", it.tone === "danger" ? "text-red hover:bg-red/10" : "text-ink hover:bg-brand/10 hover:text-brand")}>
+              <span className="text-base">{it.icon}</span><span className="flex-1">{it.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 export const Field = ({ label, children }: any) => (<label className="block"><span className="block text-xs font-bold text-mute mb-1.5">{label}</span>{children}</label>);
 const inputCls = "w-full rounded-xl bg-raise border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-mute/60 outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20 transition-all";
 export const Input = ({ label, value, onChange, placeholder, className = "" }: any) => (
@@ -51,7 +82,7 @@ export function JDateInput({ label, value, onChange }: any) {
   return (
     <Field label={label}>
       <div className="flex gap-2">
-        <input dir="ltr" inputMode="numeric" value={faDigits(txt)} placeholder="۱۴۰۵/۰۹/۱۳"
+        <input dir="ltr" inputMode="numeric" value={faDigits(txt)} placeholder="۱۴۰۵/۰۹/۱۹"
           onChange={e => { let raw = enDigits(e.target.value).replace(/[^\d]/g, "").slice(0, 8); let f = raw; if (raw.length > 4) f = raw.slice(0, 4) + "/" + raw.slice(4); if (raw.length > 6) f = raw.slice(0, 4) + "/" + raw.slice(4, 6) + "/" + raw.slice(6); setTxt(f); onChange(f); }}
           className={cx(inputCls, "text-left", txt && !jValid(txt) && "border-red/50 ring-2 ring-red/15")} />
         <Btn variant="soft" className="shrink-0 !px-3" onClick={() => { setTxt(jStr()); onChange(jStr()); }}>امروز</Btn>
@@ -103,7 +134,7 @@ export const SearchBox = ({ value, onChange, placeholder = "جستجو…" }: an
 export const SortBtn = ({ label, k, sort, setSort }: any) => (
   <button type="button" onClick={() => setSort((s: any) => ({ k, dir: s.k === k && s.dir === "desc" ? "asc" : "desc" }))} className={cx("inline-flex items-center gap-1 text-xs font-black transition-colors", sort.k === k ? "text-brand" : "text-mute hover:text-ink")}>{label}<span className="text-[10px]">{sort.k === k ? (sort.dir === "desc" ? "⬇️" : "⬆️") : "↕"}</span></button>
 );
-export const Empty = ({ icon = "🌾", title, sub, action }: any) => (
+export const Empty = ({ icon = "📦", title, sub, action }: any) => (
   <div className="text-center py-12 animate-pop"><div className="text-5xl mb-3">{icon}</div><div className="font-black text-ink">{title}</div>{sub && <div className="text-sm text-mute mt-1.5 font-bold">{sub}</div>}{action && <div className="mt-4 flex justify-center">{action}</div>}</div>
 );
 export const Expander = ({ open, children }: any) => (
