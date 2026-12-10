@@ -40,16 +40,9 @@ export default function Shareholders() {
     return { d: `M50,50 L${p(a0)} A38,38 0 ${large} 1 ${p(a1)} Z`, color: CHART[i % CHART.length], s, frac };
   });
 
-  // محاسبه مصارف سرمایه
-  const expenses = data.expenses.filter((e: any) => e.currency === "AFN");
+  // لیست مصارف
+  const expenses = [...data.expenses].filter((e: any) => e.currency === "AFN").sort((a: any, b: any) => b.ts - a.ts);
   const totalExpenses = sum(expenses, (e: any) => e.amount);
-  const remaining = total - totalExpenses;
-  const byCat = Object.keys(CAT_ICON).map((c, i) => ({
-    cat: c,
-    amount: sum(expenses.filter((e: any) => e.category === c), (e: any) => e.amount),
-    color: CHART[(i + 2) % CHART.length]
-  })).filter(x => x.amount > 0);
-  const catMax = Math.max(1, ...byCat.map(x => x.amount));
 
   return (
     <div>
@@ -98,74 +91,29 @@ export default function Shareholders() {
         </Card>
       </div>
 
-      {/* مصرف سرمایه */}
-      <Card title="💸 مصرف سرمایه — پول سهام‌داران کجا خرج شده؟" className="mt-4" delay={160}>
-        {total === 0 && expenses.length === 0 ? (
-          <Empty icon="💸" title="هنوز سرمایه یا مصرفی ثبت نشده" sub="ابتدا سهام‌دار ثبت کنید، سپس مصارف را در تب مصارف وارد کنید" />
+      {/* فهرست سادهٔ مصارف سرمایه */}
+      <Card title={`💸 فهرست مصارف سرمایه — مجموع مصرف‌شده: ${money(totalExpenses)} / ${money(total)} سرمایه`} className="mt-4" delay={160}>
+        {expenses.length === 0 ? (
+          <Empty icon="💸" title="هنوز مصرفی ثبت نشده" sub="برای ثبت مصرف به تب «مصارف» بروید" />
         ) : (
-          <div className="space-y-5">
-            <div className="grid grid-cols-3 gap-4">
-              <div className="rounded-2xl bg-gradient-to-br from-gold/20 to-brand/10 border border-gold/30 p-4 text-center">
-                <div className="text-xs font-black text-mute mb-1">مجموع سرمایه</div>
-                <div className="text-xl lg:text-2xl font-black text-brand">{money(total)}</div>
-              </div>
-              <div className="rounded-2xl bg-gradient-to-br from-red/15 to-mag/10 border border-red/30 p-4 text-center">
-                <div className="text-xs font-black text-mute mb-1">مجموع مصرف‌شده</div>
-                <div className="text-xl lg:text-2xl font-black text-red">{money(totalExpenses)}</div>
-                <div className="text-[10px] font-bold text-mute mt-1">{total > 0 ? pct((totalExpenses / total) * 100) : "۰٪"} از سرمایه</div>
-              </div>
-              <div className={`rounded-2xl border p-4 text-center ${remaining >= 0 ? "bg-gradient-to-br from-green/15 to-teal/10 border-green/30" : "bg-gradient-to-br from-red/20 to-red/10 border-red/40"}`}>
-                <div className="text-xs font-black text-mute mb-1">مانده سرمایه</div>
-                <div className={`text-xl lg:text-2xl font-black ${remaining >= 0 ? "text-green" : "text-red"}`}>{money(remaining)}</div>
-                <div className="text-[10px] font-bold text-mute mt-1">{remaining >= 0 ? "سرمایه باقی‌مانده" : "⚠️ کسری بودجه"}</div>
-              </div>
-            </div>
-
-            {byCat.length > 0 && (
-              <div>
-                <div className="text-xs font-black text-mute mb-3">تفکیک مصارف بر اساس دسته</div>
-                <div className="space-y-2.5">
-                  {byCat.map(x => (
-                    <div key={x.cat} className="flex items-center gap-3">
-                      <span className="w-24 text-sm font-black text-ink">{CAT_ICON[x.cat]} {x.cat}</span>
-                      <div className="flex-1 h-8 rounded-lg bg-line/50 overflow-hidden relative">
-                        <div className="h-full rounded-lg transition-all duration-700 flex items-center justify-end px-3" style={{ width: `${(x.amount / catMax) * 100}%`, background: x.color, minWidth: "40px" }}>
-                          <span className="text-xs font-black text-white">{money(x.amount)}</span>
-                        </div>
-                      </div>
-                      <span className="w-14 text-left text-xs font-bold text-mute">{totalExpenses > 0 ? pct((x.amount / totalExpenses) * 100) : "۰٪"}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {expenses.length > 0 && (
-              <div>
-                <div className="text-xs font-black text-mute mb-3">جزئیات مصارف ({fa(expenses.length)} مورد)</div>
-                <ul className="max-h-72 overflow-y-auto">
-                  {[...expenses].sort((a: any, b: any) => b.ts - a.ts).map((e: any) => (
-                    <li key={e.id} className="row-line flex items-center gap-3 py-2.5 text-sm">
-                      <span className="w-8 h-8 rounded-lg bg-mag/10 grid place-items-center shrink-0">{CAT_ICON[e.category] || "📦"}</span>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-bold text-ink truncate">{e.title}</div>
-                        <div className="text-[10px] text-mute font-bold">{jFa(e.dateJ)} • {e.category}</div>
-                      </div>
-                      <span className="font-black text-red shrink-0">⬇️ {money(e.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {expenses.length === 0 && total > 0 && (
-              <div className="text-center py-6 rounded-xl border border-dashed border-line">
-                <div className="text-4xl mb-2">💰</div>
-                <div className="font-black text-ink">سرمایه هنوز مصرف نشده</div>
-                <div className="text-xs text-mute font-bold mt-1">برای ثبت مصارف به تب «مصارف 💸» بروید</div>
-              </div>
-            )}
-          </div>
+          <ul>
+            {expenses.map((e: any) => {
+              const fromTotal = total > 0 ? (e.amount / total) * 100 : 0;
+              return (
+                <li key={e.id} className="row-line flex items-center gap-3 py-3 text-sm">
+                  <span className="w-9 h-9 rounded-xl bg-mag/10 grid place-items-center shrink-0">{CAT_ICON[e.category] || "📦"}</span>
+                  <div className="flex-1 min-w-0 text-right">
+                    <div className="font-black text-ink truncate">{e.title}</div>
+                    <div className="text-[10px] text-mute font-bold">{e.category} • {jFa(e.dateJ)}</div>
+                  </div>
+                  <div className="text-left shrink-0">
+                    <div className="font-black text-red">⬇️ {money(e.amount)}</div>
+                    <div className="text-[10px] font-bold text-mute">{total > 0 ? pct(fromTotal) : ""} از سرمایه</div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Card>
 
