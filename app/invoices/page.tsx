@@ -21,14 +21,20 @@ export default function Invoices() {
   const totalA = sum(data.invoices.filter((i: any) => i.currency === "AFN"), (i: any) => i.total);
   const totalBags = sum(data.invoices, (i: any) => i.bori);
   const totalKg = sum(data.invoices, (i: any) => (i.bori || 0) * (i.weight || 0));
-  const blank = () => ({ customerName: "", bori: 0, price: 0, currency: "AFN", discount: 0, dateJ: jStr(), variety: "گچ", weight: 0 });
+  const blank = () => ({ customerId: "", customerName: "", bori: 0, price: 0, currency: "AFN", discount: 0, dateJ: jStr(), variety: "گچ", weight: 0 });
   const calc = (f: any) => Math.max(0, (f.bori || 0) * (f.price || 0) - (f.discount || 0));
   const kg = (f: any) => (f.bori || 0) * (f.weight || 0);
   const nextNo = data.invoices.reduce((a: number, i: any) => Math.max(a, i.no || 0), 0) + 1;
   const stock = sum(data.warehouse, (m: any) => m.kind === "in" ? m.bori : -m.bori);
 
+  const selectCustomer = (id: string) => {
+    const c = data.customers.find((x: any) => x.id === id);
+    setForm({ ...form, customerId: id, customerName: c?.name || "" });
+  };
+
   const save = async () => {
-    if (!form.customerName.trim() || !form.bori || !form.price) return app.toast("مشتری، تعداد و قیمت لازم است", "err");
+    if (!form.customerId && !form.customerName.trim()) return app.toast("مشتری را انتخاب کنید", "err");
+    if (!form.bori || !form.price) return app.toast("تعداد و قیمت لازم است", "err");
     if (!jValid(form.dateJ)) return app.toast("تاریخ نامعتبر", "err");
     const total = calc(form), weight = form.weight || 0, totalW = kg(form), no = form.no || nextNo;
     if (!form.id && form.bori > stock) return app.toast(`موجودی گدام کافی نیست (${fa(stock)} بوجی)`, "err");
@@ -41,11 +47,13 @@ export default function Invoices() {
     ];
     if (await app.commit(ops, "🧾 فاکتور ثبت شد — گدام و روزنامچه به‌روز شد")) setForm(null);
   };
+
   const del = async (inv: any) => {
     const ops: Op[] = [{ t: "del", c: "invoices", id: inv.id }];
     [inv.jId, inv.mId, inv.gId].forEach((x: string, i: number) => { if (x) ops.push({ t: "del", c: i === 1 ? "warehouse" : "journal", id: x }); });
     if (await app.commit(ops, "🗑️ فاکتور و اثراتش حذف شد")) setView(null);
   };
+
   const shareText = (inv: any) =>
     `🧾 فاکتور فروش — ${biz}\nشماره: ${fa(inv.no)}\nتاریخ: ${jFa(inv.dateJ)}\nمشتری: ${inv.customerName}\n${fa(inv.bori)} بوجی گچ × ${fa(inv.price)} ${inv.currency}\nوزن هر بوجی: ${fa(inv.weight || 0)} kg\nوزن کل: ${fa((inv.bori || 0) * (inv.weight || 0))} kg\nتخفیف: ${fa(inv.discount || 0)}\n————————\nجمع کل: ${money(inv.total, inv.currency)} ✅\n${location.origin}/invoices?open=${inv.id}`;
   const share = async (inv: any) => {
@@ -60,12 +68,14 @@ export default function Invoices() {
       <PageHead icon="🧾" title="فاکتور" sub="فروش بوجی گچ — کسر خودکار از گدام، ثبت در روزنامچه">
         {canEdit && <Btn onClick={() => setForm(blank())}>➕ فاکتور جدید</Btn>}
       </PageHead>
+
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
         <Stat icon="🧾" label="تعداد فاکتورها" value={fa(data.invoices.length)} hue="#F2B33D" />
         <Stat icon="💰" label="مجموع فروش (AFN)" value={money(totalA)} hue="#2F9E44" delay={70} />
         <Stat icon="📦" label="بوجی فروخته‌شده" value={`${fa(totalBags)} بوجی`} hue="#3E63DD" delay={140} />
         <Stat icon="⚖️" label="وزن کل فروخته‌شده" value={`${fa(totalKg)} kg`} hue="#12A5A5" delay={210} />
       </div>
+
       <Card delay={200}>
         <div className="mb-4"><SearchBox value={q} onChange={setQ} placeholder="جستجوی مشتری یا شماره فاکتور…" /></div>
         {rows.length === 0 ? <Empty icon="🧾" title="فاکتوری نیست" action={canEdit && <Btn onClick={() => setForm(blank())}>➕ اولین فاکتور</Btn>} /> : (
@@ -92,15 +102,10 @@ export default function Invoices() {
 
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? `✏️ ویرایش فاکتور #${fa(form.no)}` : `➕ فاکتور جدید #${fa(nextNo)}`} wide>
         {form && <div className="space-y-3">
-          <div className="grid sm:grid-cols-2 gap-3">
-            <Input label="مشتری *" value={form.customerName} onChange={(v: string) => setForm({ ...form, customerName: v })} placeholder="نام خریدار" />
-            <Sel label="نوع بوجی" value="گچ" onChange={() => {}} options={[{ v: "گچ", l: "گچ" }]} />
-          </div>
-          {data.customers.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {data.customers.slice(0, 6).map((c: any) => (
-                <button key={c.id} onClick={() => setForm({ ...form, customerName: c.name })} className="text-[11px] font-bold rounded-full border border-line px-2.5 py-1 text-mute hover:border-brand/50 hover:text-brand">👤 {c.name}</button>
-              ))}
+          <Sel label="مشتری *" value={form.customerId} onChange={selectCustomer} options={[{ v: "", l: "— مشتری را انتخاب کنید —" }, ...data.customers.map((c: any) => ({ v: c.id, l: c.name }))]} />
+          {data.customers.length === 0 && (
+            <div className="rounded-xl bg-amber/10 border border-amber/30 px-4 py-3 text-xs font-bold text-ink leading-6">
+              ⚠️ هنوز مشتری‌ای ثبت نشده. ابتدا در تب <b>مشتریان 👥</b> مشتری ثبت کنید، سپس اینجا فاکتور بسازید.
             </div>
           )}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
