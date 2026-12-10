@@ -5,7 +5,6 @@ import { fa, money, pct, sum, nid, jStr, jFa, jValid, CURRENCIES, CHART } from "
 import { PageHead, Card, Btn, Input, NumInput, JDateInput, Sel, Empty, Expander, Modal, Badge, ActionsMenu } from "@/lib/ui";
 
 const CAT_ICON: any = { "کرایه": "🏠", "معاش": "👷", "ترانسپورت": "🚚", "متفرقه": "📦" };
-const CATS = ["کرایه", "معاش", "ترانسپورت", "متفرقه"];
 
 export default function Shareholders() {
   const app = useApp();
@@ -27,12 +26,15 @@ export default function Shareholders() {
 
   const saveWithdraw = async () => {
     if (!withdrawForm.title.trim() || !withdrawForm.amount || !jValid(withdrawForm.dateJ)) return app.toast("عنوان، مبلغ و تاریخ معتبر لازم است", "err");
+    if (!withdrawForm.shareholder) return app.toast("سهام‌دار را انتخاب کنید", "err");
+    const sh = rows.find((s: any) => s.id === withdrawForm.shareholder);
+    const shName = sh?.name || "نامشخص";
     const id = nid(), jId = nid();
     const ops: Op[] = [
-      { t: "set", c: "expenses", id, d: { ...withdrawForm, jId, ts: Date.now() } },
-      { t: "set", c: "journal", id: jId, d: { dateJ: withdrawForm.dateJ, title: `برداشت سرمایه — ${withdrawForm.title}`, type: "out", amount: withdrawForm.amount, currency: withdrawForm.currency, source: "shareholders", kind: "money", note: withdrawForm.note || "", ts: Date.now() } }
+      { t: "set", c: "expenses", id, d: { title: withdrawForm.title, amount: withdrawForm.amount, currency: withdrawForm.currency, category: "برداشت سرمایه", shareholder: withdrawForm.shareholder, shareholderName: shName, dateJ: withdrawForm.dateJ, note: withdrawForm.note || "", jId, ts: Date.now() } },
+      { t: "set", c: "journal", id: jId, d: { dateJ: withdrawForm.dateJ, title: `برداشت از حساب ${shName} — ${withdrawForm.title}`, type: "out", amount: withdrawForm.amount, currency: withdrawForm.currency, source: "shareholders", kind: "money", note: withdrawForm.note || "", ts: Date.now() } }
     ];
-    if (await app.commit(ops, "💸 برداشت از سرمایه ثبت شد")) setWithdrawForm(null);
+    if (await app.commit(ops, `💸 برداشت از حساب ${shName} ثبت شد`)) setWithdrawForm(null);
   };
 
   const onDrop = async (targetId: string) => {
@@ -59,7 +61,7 @@ export default function Shareholders() {
   return (
     <div>
       <PageHead icon="🤝" title="سهام‌داران" sub="سرمایه هر شریک و درصد سهم — با کشیدن، ترتیب را عوض کنید">
-        {canEdit && <><Btn variant="danger" onClick={() => setWithdrawForm({ title: "", amount: 0, currency: "AFN", category: "متفرقه", dateJ: jStr(), note: "" })}>💸 ثبت برداشت</Btn><Btn onClick={() => setForm({ name: "", amount: 0, currency: "AFN", dateJ: jStr(), note: "" })}>➕ سهام‌دار جدید</Btn></>}
+        {canEdit && <><Btn variant="danger" onClick={() => setWithdrawForm({ title: "", amount: 0, currency: "AFN", shareholder: "", dateJ: jStr(), note: "" })}>💸 ثبت برداشت</Btn><Btn onClick={() => setForm({ name: "", amount: 0, currency: "AFN", dateJ: jStr(), note: "" })}>➕ سهام‌دار جدید</Btn></>}
       </PageHead>
       <div className="grid lg:grid-cols-3 gap-4">
         <Card title="📊 ترکیب سرمایه">
@@ -107,17 +109,19 @@ export default function Shareholders() {
 
       <Card title={`💸 فهرست مصارف سرمایه — مجموع مصرف‌شده: ${money(totalExpenses)} / ${money(total)} سرمایه`} className="mt-4" delay={160}>
         {expenses.length === 0 ? (
-          <Empty icon="💸" title="هنوز مصرفی ثبت نشده" sub="برای ثبت مصرف به تب «مصارف» بروید یا از دکمهٔ «ثبت برداشت» استفاده کنید" />
+          <Empty icon="💸" title="هنوز مصرفی ثبت نشده" sub="از دکمهٔ «ثبت برداشت» استفاده کنید" />
         ) : (
           <ul>
             {expenses.map((e: any) => {
               const fromTotal = total > 0 ? (e.amount / total) * 100 : 0;
               return (
                 <li key={e.id} className="row-line flex items-center gap-3 py-3 text-sm">
-                  <span className="w-9 h-9 rounded-xl bg-mag/10 grid place-items-center shrink-0">{CAT_ICON[e.category] || "📦"}</span>
+                  <span className="w-9 h-9 rounded-xl bg-mag/10 grid place-items-center shrink-0">{e.category === "برداشت سرمایه" ? "💸" : (CAT_ICON[e.category] || "📦")}</span>
                   <div className="flex-1 min-w-0 text-right">
                     <div className="font-black text-ink truncate">{e.title}</div>
-                    <div className="text-[10px] text-mute font-bold">{e.category} • {jFa(e.dateJ)}</div>
+                    <div className="text-[10px] text-mute font-bold">
+                      {e.shareholderName ? `از حساب ${e.shareholderName} • ` : ""}{e.category} • {jFa(e.dateJ)}
+                    </div>
                   </div>
                   <div className="text-left shrink-0">
                     <div className="font-black text-red">⬇️ {money(e.amount)}</div>
@@ -146,14 +150,12 @@ export default function Shareholders() {
       <Modal open={!!withdrawForm} onClose={() => setWithdrawForm(null)} title="💸 ثبت برداشت از سرمایه">
         {withdrawForm && <div className="space-y-3">
           <Input label="بابت چه چیزی؟ *" value={withdrawForm.title} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, title: v })} placeholder="مثلاً: خرید مواد اولیه" />
+          <Sel label="از حساب کدام سهام‌دار؟ *" value={withdrawForm.shareholder} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, shareholder: v })} options={[{ v: "", l: "— انتخاب کنید —" }, ...rows.map((s: any) => ({ v: s.id, l: s.name }))]} />
           <div className="grid grid-cols-2 gap-3">
             <NumInput label="مبلغ *" value={withdrawForm.amount} onChange={(v: number) => setWithdrawForm({ ...withdrawForm, amount: v })} suffix={withdrawForm.currency} />
-            <Sel label="دسته‌بندی" value={withdrawForm.category} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, category: v })} options={CATS.map(c => ({ v: c, l: `${CAT_ICON[c]} ${c}` }))} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
             <Sel label="ارز" value={withdrawForm.currency} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, currency: v })} options={CURRENCIES.map(c => ({ v: c, l: c }))} />
-            <JDateInput label="تاریخ" value={withdrawForm.dateJ} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, dateJ: v })} />
           </div>
+          <JDateInput label="تاریخ" value={withdrawForm.dateJ} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, dateJ: v })} />
           <Input label="یادداشت" value={withdrawForm.note} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, note: v })} placeholder="اختیاری" />
           {total > 0 && withdrawForm.amount > 0 && (
             <div className={`rounded-xl px-4 py-3 text-sm font-bold ${withdrawForm.amount > total ? "bg-red/10 text-red border border-red/30" : "bg-green/10 text-green border border-green/30"}`}>
