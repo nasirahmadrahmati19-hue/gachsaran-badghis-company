@@ -5,11 +5,13 @@ import { fa, money, pct, sum, nid, jStr, jFa, jValid, CURRENCIES, CHART } from "
 import { PageHead, Card, Btn, Input, NumInput, JDateInput, Sel, Empty, Expander, Modal, Badge, ActionsMenu } from "@/lib/ui";
 
 const CAT_ICON: any = { "کرایه": "🏠", "معاش": "👷", "ترانسپورت": "🚚", "متفرقه": "📦" };
+const CATS = ["کرایه", "معاش", "ترانسپورت", "متفرقه"];
 
 export default function Shareholders() {
   const app = useApp();
   const { data, canEdit } = app;
   const [form, setForm] = useState<any>(null);
+  const [withdrawForm, setWithdrawForm] = useState<any>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const rows = useMemo(() => [...data.shareholders].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0) || b.amount - a.amount), [data.shareholders]);
@@ -22,6 +24,17 @@ export default function Shareholders() {
     if (!form.id) ops.push({ t: "set", c: "journal", id: nid(), d: { dateJ: form.dateJ, title: `سرمایه‌گذاری ${form.name}`, type: "in", amount: form.amount, currency: form.currency, source: "shareholders", kind: "money", note: "", ts: Date.now() } });
     if (await app.commit(ops, "🤝 ثبت شد")) setForm(null);
   };
+
+  const saveWithdraw = async () => {
+    if (!withdrawForm.title.trim() || !withdrawForm.amount || !jValid(withdrawForm.dateJ)) return app.toast("عنوان، مبلغ و تاریخ معتبر لازم است", "err");
+    const id = nid(), jId = nid();
+    const ops: Op[] = [
+      { t: "set", c: "expenses", id, d: { ...withdrawForm, jId, ts: Date.now() } },
+      { t: "set", c: "journal", id: jId, d: { dateJ: withdrawForm.dateJ, title: `برداشت سرمایه — ${withdrawForm.title}`, type: "out", amount: withdrawForm.amount, currency: withdrawForm.currency, source: "shareholders", kind: "money", note: withdrawForm.note || "", ts: Date.now() } }
+    ];
+    if (await app.commit(ops, "💸 برداشت از سرمایه ثبت شد")) setWithdrawForm(null);
+  };
+
   const onDrop = async (targetId: string) => {
     if (!dragId || dragId === targetId || !canEdit) return;
     const list = [...rows];
@@ -40,13 +53,14 @@ export default function Shareholders() {
     return { d: `M50,50 L${p(a0)} A38,38 0 ${large} 1 ${p(a1)} Z`, color: CHART[i % CHART.length], s, frac };
   });
 
-  // لیست مصارف
   const expenses = [...data.expenses].filter((e: any) => e.currency === "AFN").sort((a: any, b: any) => b.ts - a.ts);
   const totalExpenses = sum(expenses, (e: any) => e.amount);
 
   return (
     <div>
-      <PageHead icon="🤝" title="سهام‌داران" sub="سرمایه هر شریک و درصد سهم — با کشیدن، ترتیب را عوض کنید">{canEdit && <Btn onClick={() => setForm({ name: "", amount: 0, currency: "AFN", dateJ: jStr(), note: "" })}>➕ سهام‌دار جدید</Btn>}</PageHead>
+      <PageHead icon="🤝" title="سهام‌داران" sub="سرمایه هر شریک و درصد سهم — با کشیدن، ترتیب را عوض کنید">
+        {canEdit && <><Btn variant="danger" onClick={() => setWithdrawForm({ title: "", amount: 0, currency: "AFN", category: "متفرقه", dateJ: jStr(), note: "" })}>💸 ثبت برداشت</Btn><Btn onClick={() => setForm({ name: "", amount: 0, currency: "AFN", dateJ: jStr(), note: "" })}>➕ سهام‌دار جدید</Btn></>}
+      </PageHead>
       <div className="grid lg:grid-cols-3 gap-4">
         <Card title="📊 ترکیب سرمایه">
           {rows.length === 0 ? <Empty icon="🤝" title="شریکی ثبت نشده" /> : (
@@ -91,10 +105,9 @@ export default function Shareholders() {
         </Card>
       </div>
 
-      {/* فهرست سادهٔ مصارف سرمایه */}
       <Card title={`💸 فهرست مصارف سرمایه — مجموع مصرف‌شده: ${money(totalExpenses)} / ${money(total)} سرمایه`} className="mt-4" delay={160}>
         {expenses.length === 0 ? (
-          <Empty icon="💸" title="هنوز مصرفی ثبت نشده" sub="برای ثبت مصرف به تب «مصارف» بروید" />
+          <Empty icon="💸" title="هنوز مصرفی ثبت نشده" sub="برای ثبت مصرف به تب «مصارف» بروید یا از دکمهٔ «ثبت برداشت» استفاده کنید" />
         ) : (
           <ul>
             {expenses.map((e: any) => {
@@ -127,6 +140,29 @@ export default function Shareholders() {
           <JDateInput label="تاریخ" value={form.dateJ} onChange={(v: string) => setForm({ ...form, dateJ: v })} />
           <Input label="یادداشت" value={form.note} onChange={(v: string) => setForm({ ...form, note: v })} />
           <Btn onClick={save} className="w-full">✅ ثبت</Btn>
+        </div>}
+      </Modal>
+
+      <Modal open={!!withdrawForm} onClose={() => setWithdrawForm(null)} title="💸 ثبت برداشت از سرمایه">
+        {withdrawForm && <div className="space-y-3">
+          <Input label="بابت چه چیزی؟ *" value={withdrawForm.title} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, title: v })} placeholder="مثلاً: خرید مواد اولیه" />
+          <div className="grid grid-cols-2 gap-3">
+            <NumInput label="مبلغ *" value={withdrawForm.amount} onChange={(v: number) => setWithdrawForm({ ...withdrawForm, amount: v })} suffix={withdrawForm.currency} />
+            <Sel label="دسته‌بندی" value={withdrawForm.category} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, category: v })} options={CATS.map(c => ({ v: c, l: `${CAT_ICON[c]} ${c}` }))} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Sel label="ارز" value={withdrawForm.currency} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, currency: v })} options={CURRENCIES.map(c => ({ v: c, l: c }))} />
+            <JDateInput label="تاریخ" value={withdrawForm.dateJ} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, dateJ: v })} />
+          </div>
+          <Input label="یادداشت" value={withdrawForm.note} onChange={(v: string) => setWithdrawForm({ ...withdrawForm, note: v })} placeholder="اختیاری" />
+          {total > 0 && withdrawForm.amount > 0 && (
+            <div className={`rounded-xl px-4 py-3 text-sm font-bold ${withdrawForm.amount > total ? "bg-red/10 text-red border border-red/30" : "bg-green/10 text-green border border-green/30"}`}>
+              {withdrawForm.amount > total
+                ? `⚠️ مبلغ برداشت بیشتر از کل سرمایه (${money(total)}) است`
+                : `مانده پس از برداشت: ${money(total - withdrawForm.amount)}`}
+            </div>
+          )}
+          <Btn onClick={saveWithdraw} className="w-full" variant="danger">✅ ثبت برداشت</Btn>
         </div>}
       </Modal>
     </div>
