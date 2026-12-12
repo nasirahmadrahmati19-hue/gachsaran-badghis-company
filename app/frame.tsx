@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { TABS } from "@/lib/utils";
-import { Btn, IconBtn, Modal, cx } from "@/lib/ui";
+import { Btn, IconBtn, Modal, Input, cx } from "@/lib/ui";
 
 export default function Frame({ children }: any) {
   const app = useApp();
@@ -32,11 +32,17 @@ export default function Frame({ children }: any) {
       <div className="text-center"><img src="/icon.svg" alt="" className="w-14 h-14 rounded-2xl mx-auto mb-4 opacity-80" /><div className="text-sm text-mute font-bold">در حال بارگذاری…</div></div>
     </div>
   );
-  if (!app.user || path === "/login" || path === "/") return <>{children}</>;
+  if (!app.user) return <>{children}</>;
+  if (path === "/login") return <>{children}</>;
   if (!app.configured) return <>{children}</>;
-  if (app.profile?.role === "pending") return <Gate icon="⏳" title="در انتظار تأیید" sub={`درخواست ${app.user.email} برای مدیر ارسال شد.`} app={app} />;
-  if (app.profile?.role === "rejected") return <Gate icon="⛔" title="درخواست تأیید نشد" sub="با مدیر برنامه تماس بگیرید." app={app} />;
+
+  if (app.profile?.role === "pending") return <PendingGate app={app} />;
+  if (app.profile?.role === "rejected") return <Gate icon="⛔" title="درخواست تأیید نشد" sub="با مدیر برنامه تماس بگیرید یا کد دعوت معتبر وارد کنید." app={app} />;
   if (app.profile && app.profile.active === false) return <Gate icon="🚫" title="دسترسی مسدود شده" sub="با مدیر برنامه تماس بگیرید." app={app} />;
+  if (app.profile && (app.profile.role === "owner" || app.profile.role === "member") && app.tabs.length === 0)
+    return <Gate icon="🗂️" title="هنوز بخشی برای شما فعال نیست" sub="از مالک بخواهید حداقل یک تب را برای شما روشن کند." app={app} />;
+
+  if (path === "/") return <>{children}</>;
 
   const tab = TABS.find(t => path.startsWith(t.path));
   const isAccess = path.startsWith("/access");
@@ -126,8 +132,36 @@ const Brand = ({ biz }: any) => (
   </Link>
 );
 const Locked = () => (
-  <div className="min-h-[60vh] grid place-items-center"><div className="text-center"><div className="text-4xl mb-4 opacity-40">🔒</div><h2 className="text-lg font-black text-ink">دسترسی ندارید</h2><Link href="/accounts"><Btn className="mt-5">بازگشت</Btn></Link></div></div>
+  <div className="min-h-[60vh] grid place-items-center"><div className="text-center"><div className="text-4xl mb-4 opacity-40">🔒</div><h2 className="text-lg font-black text-ink">این بخش برای شما فعال نیست</h2><p className="text-[13px] text-mute mt-2">مالک می‌تواند آن را روشن کند.</p><Link href="/"><Btn className="mt-5">بازگشت به بخش‌های من</Btn></Link></div></div>
 );
 const Gate = ({ icon, title, sub, app }: any) => (
-  <div className="min-h-dvh grid place-items-center p-4"><div className="w-full max-w-sm rounded-3xl bg-surface border border-line p-8 text-center"><div className="text-5xl mb-4 opacity-50">{icon}</div><h2 className="text-lg font-black text-ink">{title}</h2><p className="text-[13px] text-mute mt-3 leading-relaxed">{sub}</p><Btn variant="soft" onClick={app.logout} className="mt-6">🚪 خروج</Btn></div></div>
+  <div className="min-h-dvh grid place-items-center p-4">
+    <div className="w-full max-w-sm rounded-3xl bg-surface border border-line p-8 text-center">
+      <div className="text-5xl mb-4 opacity-50">{icon}</div>
+      <h2 className="text-lg font-black text-ink">{title}</h2>
+      <p className="text-[13px] text-mute mt-3 leading-relaxed">{sub}</p>
+      <Btn variant="soft" onClick={app.logout} className="mt-6">🚪 خروج</Btn>
+    </div>
+  </div>
 );
+function PendingGate({ app }: any) {
+  const [code, setCode] = useState(app.inviteCode || "");
+  return (
+    <div className="min-h-dvh grid place-items-center p-4">
+      <div className="w-full max-w-md rounded-3xl bg-surface border border-line p-8">
+        <div className="text-center">
+          <div className="text-5xl mb-4 opacity-50">⏳</div>
+          <h2 className="text-lg font-black text-ink">در انتظار تأیید مدیر</h2>
+          <p className="text-[13px] text-mute mt-3 leading-relaxed">درخواست <b dir="ltr">{app.user?.email}</b> برای مدیر ارسال شد. پس از تأیید، مالک فضای خصوصی خودتان می‌شوید. این صفحه خودکار به‌روز می‌شود.</p>
+        </div>
+        <div className="mt-6 rounded-2xl bg-raise p-4 space-y-3">
+          <div className="text-[13px] font-black text-ink">🔗 لینک دعوت دارید؟</div>
+          <p className="text-[11px] text-mute leading-relaxed">اگر مالک برایتان لینک دعوت فرستاده، کد آن را اینجا وارد کنید تا فوراً به تیم او وصل شوید.</p>
+          <Input label="کد دعوت" value={code} onChange={setCode} placeholder="مثلاً: k7m2p9x4" />
+          <Btn className="w-full" disabled={app.redeeming} onClick={() => app.redeemInvite(code)}>{app.redeeming ? "در حال اتصال…" : "✅ اتصال به تیم"}</Btn>
+        </div>
+        <div className="mt-5 flex justify-center"><Btn variant="soft" onClick={app.logout}>🚪 خروج</Btn></div>
+      </div>
+    </div>
+  );
+}
