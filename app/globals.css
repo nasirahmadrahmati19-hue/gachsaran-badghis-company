@@ -19,7 +19,7 @@
   --line: 44 42 39;
 }
 
-html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+html { -webkit-tap-highlight-color: transparent; }
 body { @apply bg-paper text-ink font-sans antialiased; min-height: 100dvh; }
 ::selection { background: rgba(217, 119, 6, .2); }
 
@@ -31,17 +31,20 @@ body { @apply bg-paper text-ink font-sans antialiased; min-height: 100dvh; }
 
 input, select, textarea, button { font-family: inherit; }
 :focus-visible { outline: 2px solid #D97706; outline-offset: 2px; border-radius: 10px; }
-button, a { -webkit-tap-highlight-color: transparent; }
 
 .nav-item {
-  @apply relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition-all duration-200;
+  @apply relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold;
   color: rgb(var(--mute));
+  transition: background-color .12s linear, color .12s linear;
 }
-.nav-item:hover { background: rgb(var(--ink) / .04); color: rgb(var(--ink)); }
+.nav-item:hover { background: rgb(var(--ink) / .05); color: rgb(var(--ink)); }
 .nav-item.active { background: #D97706; color: #fff; }
 
-.row-line { @apply border-b last:border-0 transition-colors; border-bottom-color: rgb(var(--line)); }
+.row-line { @apply border-b last:border-0; border-bottom-color: rgb(var(--line)); }
 .row-line:hover { background: rgb(var(--ink) / .02); }
+
+.animate-fadeUp, .animate-pop { animation-duration: .14s !important; animation-delay: 0ms !important; }
+.hover\:-translate-y-1:hover { transform: none !important; }
 
 @media print {
   body * { visibility: hidden !important; }
