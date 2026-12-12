@@ -1,5 +1,6 @@
 "use client";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { usePathname } from "next/navigation";
 import { onAuthStateChanged, User } from "firebase/auth";
 import { doc, collection, onSnapshot, query, orderBy, getDoc, getDocs, setDoc, updateDoc, writeBatch, arrayUnion } from "firebase/firestore";
 import { auth, db, SUPER, WEB3FORMS_KEY, emailOn, configured, googleSignIn, getRedirectResult, signOut } from "./firebase";
@@ -27,6 +28,7 @@ async function notifyAdmin(name: string, email: string) {
 }
 
 export function AppProvider({ children }: any) {
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!configured);
   const [profile, setProfile] = useState<any>(null);
@@ -38,20 +40,33 @@ export function AppProvider({ children }: any) {
     typeof window === "undefined" ? "dark" : ((localStorage.getItem("theme") as any) || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"))
   );
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [invite, setInvite] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
   const [installEvt, setInstallEvt] = useState<any>(null);
 
   const dataRef = useRef(data); dataRef.current = data;
   const toastRef = useRef<any>(null);
+  const triedRef = useRef("");
 
   const toast = useCallback((msg: string, tone: Toast["tone"] = "ok", action?: Toast["action"]) => {
     const id = nid();
     setToasts(t => [...t.slice(-2), { id, msg, tone, action }]);
-    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), action ? 7000 : 3200);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), action ? 7000 : 3400);
   }, []);
   toastRef.current = toast;
 
   useEffect(() => { document.documentElement.classList.toggle("dark", theme === "dark"); localStorage.setItem("theme", theme); }, [theme]);
+
+  const captureInvite = useCallback(() => {
+    if (typeof window === "undefined") return "";
+    const q = new URLSearchParams(location.search).get("invite");
+    if (q) { localStorage.setItem("invite", q); setInviteCode(q); return q; }
+    const saved = localStorage.getItem("invite") || "";
+    setInviteCode(saved);
+    return saved;
+  }, []);
+
+  useEffect(() => { captureInvite(); }, [pathname, captureInvite]);
 
   useEffect(() => {
     setOnline(navigator.onLine);
@@ -60,8 +75,6 @@ export function AppProvider({ children }: any) {
     window.addEventListener("online", on); window.addEventListener("offline", off);
     const bip = (e: any) => { e.preventDefault(); setInstallEvt(e); };
     window.addEventListener("beforeinstallprompt", bip);
-    const inv = new URLSearchParams(location.search).get("invite");
-    if (inv) { localStorage.setItem("invite", inv); setInvite(inv); } else setInvite(localStorage.getItem("invite") || "");
     if ("serviceWorker" in navigator && location.hostname !== "localhost") navigator.serviceWorker.register("/sw.js").catch(() => {});
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); window.removeEventListener("beforeinstallprompt", bip); };
   }, []);
@@ -83,6 +96,44 @@ export function AppProvider({ children }: any) {
   const tabsKey = tabs.join(",");
   const canEdit = isOwner || (active && !!profile?.canEdit);
 
+  const clearInvite = useCallback(() => { localStorage.removeItem("invite"); setInviteCode(""); triedRef.current = ""; }, []);
+
+  const redeemInvite = useCallback(async (raw?: string) => {
+    const code = (raw || inviteCode || localStorage.getItem("invite") || "").trim();
+    if (!code) { toast("کد دعوت را وارد کنید", "err"); return false; }
+    if (!user) { localStorage.setItem("invite", code); setInviteCode(code); toast("ابتدا با جیمیل وارد شوید", "info"); return false; }
+    if (role === "owner") { toast("شما مالک هستید و نیازی به دعوت ندارید", "info"); clearInvite(); return false; }
+    setRedeeming(true);
+    try {
+      const g = await getDoc(doc(db, "grants", code));
+      const gd: any = g.exists() ? g.data() : null;
+      const ok = gd && gd.active && (gd.expiresAt === 0 || gd.expiresAt > Date.now()) && (gd.maxUses === 0 || (gd.uses || 0) < gd.maxUses);
+      if (!ok) { toast("⚠️ این لینک دعوت نامعتبر، منقضی یا غیرفعال است", "err"); setRedeeming(false); return false; }
+      const em = (user.email || "").toLowerCase();
+      await updateDoc(doc(db, "users", user.uid), {
+        role: "member", workspace: gd.workspace, tabs: gd.tabs, canEdit: !!gd.canEdit,
+        grantCode: code, active: true, joinedAt: Date.now(),
+        name: user.displayName || em.split("@")[0], photo: user.photoURL || "", lastSeen: Date.now()
+      });
+      await updateDoc(doc(db, "grants", code), { uses: (gd.uses || 0) + 1, usedBy: arrayUnion(em) }).catch(() => {});
+      clearInvite();
+      toast(`✅ به فضای کاری ${gd.label || "دعوت‌کننده"} متصل شدید`);
+      setRedeeming(false);
+      return true;
+    } catch {
+      toast("❌ اتصال ناموفق بود — دوباره تلاش کنید", "err");
+      setRedeeming(false);
+      return false;
+    }
+  }, [inviteCode, user, role, toast, clearInvite]);
+
+  useEffect(() => {
+    if (!uid || !profileReady || role !== "pending" || !inviteCode) return;
+    if (triedRef.current === inviteCode) return;
+    triedRef.current = inviteCode;
+    redeemInvite(inviteCode);
+  }, [uid, profileReady, role, inviteCode, redeemInvite]);
+
   useEffect(() => {
     if (!uid) return;
     let unsub: any = () => {}; let cancelled = false;
@@ -101,7 +152,7 @@ export function AppProvider({ children }: any) {
             if (ok) {
               await setDoc(ref, { ...base, role: "member", workspace: gd.workspace, tabs: gd.tabs, canEdit: !!gd.canEdit, grantCode: code, active: true, createdAt: Date.now() });
               await updateDoc(doc(db, "grants", code), { uses: (gd.uses || 0) + 1, usedBy: arrayUnion(em) }).catch(() => {});
-              localStorage.removeItem("invite"); setInvite(""); created = true;
+              clearInvite(); created = true;
               toastRef.current?.("✅ به فضای کاری دعوت‌کننده متصل شدید");
             } else toastRef.current?.("⚠️ لینک دعوت نامعتبر یا منقضی است", "err");
           } catch {}
@@ -129,7 +180,7 @@ export function AppProvider({ children }: any) {
     const un: any[] = [];
     COLLS.filter(c => allow.includes(tabForColl(c))).forEach(c => {
       un.push(onSnapshot(query(collection(db, "workspaces", ws, c), orderBy("ts", "desc")),
-        s => { const rows = s.docs.map(x => ({ id: x.id, ...x.data() })); setData(d => (d[c] === rows ? d : { ...d, [c]: rows })); }, () => {}));
+        s => { const rows = s.docs.map(x => ({ id: x.id, ...x.data() })); setData(d => ({ ...d, [c]: rows })); }, () => {}));
     });
     un.push(onSnapshot(doc(db, "workspaces", ws, "meta", "settings"), s => setSettings(s.exists() ? s.data() : {}), () => {}));
     return () => un.forEach(u => u());
@@ -149,7 +200,7 @@ export function AppProvider({ children }: any) {
       await b.commit();
     };
     const prev = dataRef.current;
-    const optimistic = { ...prev };
+    const optimistic: any = { ...prev };
     ops.forEach(op => {
       if (op.t === "del") optimistic[op.c] = optimistic[op.c].filter((x: any) => x.id !== op.id);
       else {
@@ -178,8 +229,9 @@ export function AppProvider({ children }: any) {
   const signIn = useCallback(async () => {
     if (!configured) { toast("⚠️ کانفیگ Firebase وارد نشده", "err"); return; }
     if (!navigator.onLine) { toast("🟠 ورود اولیه به اینترنت نیاز دارد", "err"); return; }
+    captureInvite();
     try { await googleSignIn(); } catch (e: any) { toast(e?.code === "auth/unauthorized-domain" ? "⚠️ دامنه را در Authorized domains اضافه کنید" : "❌ ورود ناموفق", "err"); }
-  }, [toast]);
+  }, [toast, captureInvite]);
   const logout = useCallback(async () => { await signOut(auth); location.href = "/login"; }, []);
   const install = useCallback(async () => {
     if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === "accepted") toast("📲 نصب شد"); setInstallEvt(null); }
@@ -209,8 +261,8 @@ export function AppProvider({ children }: any) {
   const value = useMemo(() => ({
     user, profile, ready, online, theme, setTheme: setThemeState, tabs, canEdit, isOwner, isSuper, ws, emailOn,
     data, settings, setSettings, demoCount, wipeDemo: wipeAll, wipeAll, toast, commit, signIn, logout,
-    install, canInstall: !!installEvt, invite, configured, biz
-  }), [user, profile, ready, online, theme, tabs, canEdit, isOwner, isSuper, ws, data, settings, demoCount, wipeAll, toast, commit, signIn, logout, install, installEvt, invite, biz]);
+    install, canInstall: !!installEvt, invite: inviteCode, inviteCode, redeemInvite, redeeming, clearInvite, captureInvite, configured, biz
+  }), [user, profile, ready, online, theme, tabs, canEdit, isOwner, isSuper, ws, data, settings, demoCount, wipeAll, toast, commit, signIn, logout, install, installEvt, inviteCode, redeemInvite, redeeming, clearInvite, captureInvite, biz]);
 
   return (
     <Ctx.Provider value={value}>
